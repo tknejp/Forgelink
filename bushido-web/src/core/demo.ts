@@ -1,0 +1,136 @@
+import { type Day, mondayOf, toYmd } from './dates';
+import { FIELDS, type FieldId } from './fields';
+import type { SheetSource } from './source';
+import type { Cell, CellWrite, Grid, RawTab } from './tracker';
+
+/** Made-up clients. Each sheet is laid out differently on purpose. */
+interface Person {
+  name: string;
+  headers: [string, FieldId | 'date' | 'x'][];
+  start: number; // weight
+  trend: number; // kg per week
+  goal: [number, number, number]; // protein, carbs, fat
+  adherence: number;
+  /** Days since the hand-filled fields were last filled. */
+  silent: number;
+  textDates?: boolean;
+  /** One long table instead of one per week. */
+  single?: boolean;
+}
+
+const PEOPLE: Person[] = [
+  {
+    name: 'Jan Ukázka', start: 92.4, trend: -0.35, goal: [190, 300, 80], adherence: 1.01, silent: 1,
+    headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KROKY', 'steps'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['VÝKON', 'performance'], ['REGENERACE', 'recovery'], ['POZNÁMKY', 'notes']],
+  },
+  {
+    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, textDates: true,
+    headers: [['Poznámka', 'notes'], ['Datum', 'date'], ['Spánek', 'sleep'], ['Regenerace', 'recovery'], ['Hmotnost (kg)', 'weight'], ['Kroky celkem', 'steps'], ['Bílkoviny (g)', 'protein'], ['Tuky (g)', 'fat'], ['Sacharidy (g)', 'carbs'], ['Kalorie', 'kcal'], ['Hlad', 'hunger'], ['Menstruace', 'menstruation']],
+  },
+  {
+    name: 'Petr Vzorový', start: 104.9, trend: 0.45, goal: [220, 380, 95], adherence: 1.16, silent: 6,
+    headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['SACHARIDY', 'carbs'], ['BÍLKOVINY', 'protein'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KCAL', 'kcal'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['STRES', 'stress'], ['KROKY', 'steps'], ['POZNÁMKY', 'notes']],
+  },
+  {
+    name: 'Klára Zkušební', start: 71.2, trend: 0.05, goal: [140, 260, 70], adherence: 0.99, silent: 1, single: true,
+    headers: [['Den', 'date'], ['Kcal', 'kcal'], ['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat'], ['Ranní váha', 'weight'], ['Kvalita jídla', 'x'], ['Délka spánku', 'sleep'], ['Stres', 'stress'], ['Výkon', 'performance']],
+  },
+];
+
+function random(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const WEEKS = 9; // finished + current; one empty week follows
+
+function buildTab(p: Person, seed: number, today: Day): RawTab {
+  const rnd = random(seed);
+  const around = (n: number, spread: number) => n * (1 + (rnd() - 0.5) * 2 * spread);
+  const values: Grid = [[], ['', '', 'Jméno', p.name], []];
+  const formulas: Grid = [[], ['', '', 'Jméno', p.name], []];
+  const push = (v: Cell[], f: Cell[] = v) => { values.push([...v]); formulas.push([...f]); };
+  const [protein, carbs, fat] = p.goal;
+  const kcal = protein * 4 + carbs * 4 + fat * 9;
+  const first = mondayOf(today) - (WEEKS - 1) * 7;
+
+  for (let w = 0; w <= WEEKS; w++) {
+    if (!p.single || w === 0) {
+      push([`Týden ${w + 1}`]);
+      push(['CÍLE:', 'Pravidelně pít', '', '', '', '', `WEEK ${w + 1}`, 'KCAL', 'BÍLKOVINY', 'SACHARIDY', 'TUKY', 'VLÁKNINA', 'KROKY']);
+      const r = values.length + 1;
+      const rest: Cell[] = [protein, carbs, fat, '30-35 G', 9000];
+      push(['', '', '', '', '', '', 'CÍL', kcal, ...rest], ['', '', '', '', '', '', 'CÍL', `=I${r}*4+J${r}*4+K${r}*9`, ...rest]);
+      push([]);
+      push(p.headers.map(([h]) => h));
+    }
+    for (let i = 0; i < 7; i++) {
+      const day = first + w * 7 + i;
+      const past = day < today;
+      const weekend = i > 4 ? 1.06 : 1;
+      const P = Math.round(around(protein, 0.08));
+      const C = Math.round(around(carbs * p.adherence * weekend, 0.12));
+      const F = Math.round(around(fat * p.adherence * weekend, 0.15));
+      const pick = (id: FieldId) => {
+        const o = FIELDS[id].options!;
+        return o[Math.min(o.length - 1, Math.floor(rnd() * rnd() * 5))];
+      };
+      const filled = day <= today - p.silent;
+      push(p.headers.map(([, id]): Cell => {
+        const { y, m, d } = toYmd(day);
+        if (id === 'date') return p.textDates ? `${d}.${m}.${y}` : day;
+        if (id === 'menstruation') return false;
+        if (id === 'weight') return day <= today && rnd() > 0.06 ? Math.round((p.start + (p.trend * (w * 7 + i)) / 7 + (rnd() - 0.5) * 0.9) * 10) / 10 : null;
+        if (!past || id === 'x') return null;
+        switch (id) {
+          case 'kcal': return P * 4 + C * 4 + F * 9;
+          case 'protein': return P;
+          case 'carbs': return C;
+          case 'fat': return F;
+          case 'fiber': return Math.round(around(29, 0.3));
+          case 'steps': return Math.round(around(8900, 0.35));
+          case 'notes': return null;
+          default: return filled ? pick(id) : null;
+        }
+      }));
+    }
+    if (!p.single) { push([]); push([]); }
+  }
+  const options: RawTab['options'] = {};
+  p.headers.forEach(([, id], col) => {
+    if (id === 'menstruation') options[col] = null;
+    else if (id !== 'date' && id !== 'x' && FIELDS[id].options) options[col] = FIELDS[id].options!;
+  });
+  return { name: 'tracker', values, formulas, options };
+}
+
+class DemoSheet implements SheetSource {
+  readonly id: string;
+  private tab: RawTab;
+  constructor(private person: Person, seed: number, today: Day) {
+    this.id = `demo-${seed}`;
+    this.tab = buildTab(person, seed, today);
+  }
+  async load() {
+    return { title: this.person.name, tab: structuredClone(this.tab) };
+  }
+  async write(_tab: string, writes: CellWrite[]) {
+    for (const { ref, value } of writes) {
+      for (const grid of [this.tab.values, this.tab.formulas]) (grid[ref.row] ??= [])[ref.col] = value;
+    }
+    // The one formula the demo sheets have: goal kcal from the macros.
+    this.tab.formulas.forEach((row, r) => row.forEach((c, col) => {
+      if (typeof c === 'string' && c.startsWith('=')) {
+        const [p, s, t] = [1, 2, 3].map((o) => Number(this.tab.values[r][col + o]));
+        this.tab.values[r][col] = p * 4 + s * 4 + t * 9;
+      }
+    }));
+  }
+}
+
+export const demoSheets = (today: Day): SheetSource[] => PEOPLE.map((p, i) => new DemoSheet(p, i + 7, today));

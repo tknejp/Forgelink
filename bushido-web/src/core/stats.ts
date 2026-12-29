@@ -1,0 +1,101 @@
+import { type Day, mondayOf } from './dates';
+import { type FieldId, FIELDS } from './fields';
+import { type Goals, hasValue, NUTRITION, parseNumber, type Tracker, weekRows } from './tracker';
+
+/** Fields a person fills in by hand and the coach waits for. */
+export const FEELINGS: FieldId[] = ['hunger', 'hydration', 'sleep', 'stress', 'performance', 'recovery'];
+const EXPECTED: FieldId[] = ['weight', 'kcal', 'protein', 'carbs', 'fat', ...FEELINGS];
+
+export type DayStatus = 'full' | 'partial' | 'empty' | 'none';
+
+/** Only columns the client's sheet really has count. */
+export function dayStatus(t: Tracker, day: Day): DayStatus {
+  const row = t.days.get(day);
+  if (!row || t.duplicates.has(day)) return 'none';
+  const wanted = EXPECTED.filter((id) => row.cells[id]);
+  const filled = wanted.filter((id) => hasValue(row, id)).length;
+  return filled === 0 ? 'empty' : filled === wanted.length ? 'full' : 'partial';
+}
+
+export interface Week {
+  monday: Day;
+  goals: Goals;
+  avg: Partial<Record<FieldId, number>>;
+  count: Partial<Record<FieldId, number>>;
+}
+
+const NUMERIC = (Object.keys(FIELDS) as FieldId[]).filter((id) => FIELDS[id].kind === 'number');
+
+export function weekOf(t: Tracker, monday: Day): Week {
+  const rows = weekRows(t, monday);
+  const week: Week = { monday, goals: rows[0]?.goals ?? {}, avg: {}, count: {} };
+  for (const id of NUMERIC) {
+    const nums = rows.map((r) => (r.mislabeled && NUTRITION.includes(id) ? null : parseNumber(r.cells[id]?.value))).filter((n): n is number => n !== null);
+    week.count[id] = nums.length;
+    if (nums.length) week.avg[id] = nums.reduce((a, b) => a + b, 0) / nums.length;
+  }
+  return week;
+}
+
+/** Weeks with any number in them, oldest first. */
+export function weeksOf(t: Tracker): Week[] {
+  const mondays = [...new Set([...t.days.keys()].map(mondayOf))].sort((a, b) => a - b);
+  return mondays.map((m) => weekOf(t, m)).filter((w) => Object.keys(w.avg).length > 0);
+}
+
+/** Share of the goal met (1 = 100 %). Inside a range counts as 100 %. */
+export function fulfilment(week: Week, id: FieldId): number | null {
+  const v = week.avg[id];
+  const g = week.goals[id];
+  if (v === undefined || !g || !(g.min > 0)) return null;
+  return v < g.min ? v / g.min : v > g.max ? v / g.max : 1;
+}
+
+/**
+ * Energy expenditure from intake and weight change, as the coach's sheet does
+ * it: Ø intake − weekly weight change × 1100 kcal, averaged over the last three
+ * finished weeks. Null until there is enough data to mean something.
+ */
+export function expenditure(weeks: Week[], today: Day): number | null {
+  const done = weeks.filter((w) => w.monday + 6 < today);
+  const est: number[] = [];
+  for (let i = 1; i < done.length; i++) {
+    const [a, b] = [done[i - 1], done[i]];
+    if (b.monday - a.monday !== 7) continue;
+    if ((a.count.weight ?? 0) < 3 || (b.count.weight ?? 0) < 3 || (b.count.kcal ?? 0) < 5) continue;
+    est.push(b.avg.kcal! - (b.avg.weight! - a.avg.weight!) * 1100);
+  }
+  const last = est.slice(-3);
+  return last.length ? last.reduce((x, y) => x + y, 0) / last.length : null;
+}
+
+export interface Overview {
+  /** Finished days of the last seven without any of the hand-filled fields. */
+  missing: number;
+  weight: number | null;
+  weightChange: number | null;
+  kcal: number | null;
+  /** Last day with a hand-filled field. */
+  lastFilled: Day | null;
+}
+
+export function overview(t: Tracker, today: Day): Overview {
+  const weeks = weeksOf(t).filter((w) => w.monday <= today);
+  const now = weeks.at(-1);
+  const prev = weeks.at(-2);
+  let missing = 0;
+  for (let d = today - 7; d < today; d++) {
+    const row = t.days.get(d);
+    if (!row) continue;
+    const asked = FEELINGS.filter((id) => row.cells[id]);
+    if (asked.length && !asked.some((id) => hasValue(row, id))) missing++;
+  }
+  const filled = [...t.days.values()].filter((r) => r.day <= today && FEELINGS.some((id) => hasValue(r, id))).map((r) => r.day);
+  return {
+    missing,
+    weight: now?.avg.weight ?? null,
+    weightChange: now?.avg.weight !== undefined && prev?.avg.weight !== undefined ? now.avg.weight - prev.avg.weight : null,
+    kcal: now ? fulfilment(now, 'kcal') : null,
+    lastFilled: filled.length ? Math.max(...filled) : null,
+  };
+}
