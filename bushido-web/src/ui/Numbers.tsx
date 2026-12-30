@@ -2,7 +2,7 @@ import { type KeyboardEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Day } from '../core/dates';
 import { FIELDS, type FieldId } from '../core/fields';
-import { goalState, missingOf } from '../core/stats';
+import { goalShare, type GoalState, goalState, missingOf } from '../core/stats';
 import { type Cell, NUTRITION, parseNumber, type Tracker } from '../core/tracker';
 import { goalText, num } from './format';
 import { Icon } from './Icon';
@@ -30,20 +30,23 @@ export function Numbers({ tracker, day, today, auto }: { tracker: Tracker; day: 
   const [p, c, f] = (['protein', 'carbs', 'fat'] as const).map((id) => parseNumber(valueOf(id)));
   const sum = p !== null && c !== null && f !== null ? Math.round(p * 4 + c * 4 + f * 9) : null;
 
+  const stateOf = (id: FieldId) => row.mislabeled ? null : goalState(id, parseNumber(valueOf(id)), row.goals[id]);
+  const judged = ids.map(stateOf).filter((s) => s !== null);
+
   let last: number | null = null, d = day;
   while (last === null && --d >= day - 14) last = tracker.duplicates.has(d) ? null : parseNumber(tracker.days.get(d)?.cells.weight?.value);
 
   return (
     <section className="plate numbers">
-      <div className="row"><h2>Čísla dne</h2><SaveState state={auto.state(day, ids)} /></div>
+      <div className="row"><h2>Čísla dne{judged.length > 0 && <small>{judged.filter((s) => s === 'ok').length} z {judged.length} v cíli</small>}</h2><SaveState state={auto.state(day, ids)} /></div>
       {row.mislabeled && <p className="notice bad">Kalorie a makra nesedí k názvům sloupců, nejspíš jsou v tabulce prohozené. Do průměrů je nepočítám a nejdou odsud upravit.</p>}
       <SaveProblem auto={auto} day={day} ids={ids} />
       <div className="form">
         {ids.map((id) => {
           const value = valueOf(id), v = parseNumber(value), goal = row.goals[id];
-          const s = row.mislabeled ? null : goalState(id, v, goal);
-          return <NumberRow key={id} id={id} value={value} met={s === 'ok'} missing={missing.includes(id) && v === null} locked={locked(id)}
-            note={goal && goalText(id, goal) ? `cíl ${goalText(id, goal)}` : id === 'weight' && last !== null ? `${d < day - 1 ? 'dříve' : day === today ? 'včera' : 'předtím'} ${num(id, last)}` : null}
+          const s = stateOf(id);
+          return <NumberRow key={id} id={id} value={value} state={s} share={s && goalShare(v, goal)} open={day >= today} missing={missing.includes(id) && v === null} locked={locked(id)}
+            note={goal && goalText(id, goal) ? `cíl ${goalText(id, goal)}` : id === 'weight' && last !== null ? `${day === today && d === day - 1 ? 'včera' : 'dříve'} ${num(id, last)}` : null}
             from={id === 'weight' ? v ?? last : null}
             offer={id === 'kcal' && v === null && sum ? sum : null} commit={(x) => auto.set(day, id, x)} />;
         })}
@@ -59,9 +62,9 @@ function walk(from: HTMLInputElement, by: 1 | -1) {
   if (to) to.focus(); else if (by > 0) from.blur();
 }
 
-interface RowProps { id: FieldId; value: Cell; met: boolean; missing: boolean; locked: boolean; note: string | null; from: number | null; offer: number | null; commit: (v: number | '') => void }
+interface RowProps { id: FieldId; value: Cell; state: GoalState | null; share: number | null; open: boolean; missing: boolean; locked: boolean; note: string | null; from: number | null; offer: number | null; commit: (v: number | '') => void }
 
-function NumberRow({ id, value, met, missing, locked, note, from, offer, commit }: RowProps) {
+function NumberRow({ id, value, state, share, open, missing, locked, note, from, offer, commit }: RowProps) {
   const f = FIELDS[id], [lo, hi] = f.range!;
   const [wrong, setWrong] = useState<string | null>(null);
   const fits = (t: string) => { const n = parseNumber(t.trim()); return !t.trim() || (n !== null && n >= lo && n <= hi); };
@@ -83,9 +86,12 @@ function NumberRow({ id, value, met, missing, locked, note, from, offer, commit 
   };
   const step = (by: number) => { setWrong(null); commit(Math.min(hi, Math.max(lo, Math.round((from! + by) * 10) / 10))); };
 
+  // Too little is a miss only once the day is over.
+  const mark = state === null ? '' : state === 'ok' ? ' hit' : state === 'low' && open ? ' going' : ' off';
+
   return (
-    <div className={`entry${missing ? ' gap' : ''}${wrong !== null ? ' wrong' : ''}`} data-field={id}>
-      <label htmlFor={`n-${id}`}><b>{f.label}</b>{note && <small>{met && <Icon name="check" size={13} weight={4} />}{note}</small>}</label>
+    <div className={`entry${mark}${missing ? ' gap' : ''}${wrong !== null ? ' wrong' : ''}`} data-field={id}>
+      <label htmlFor={`n-${id}`}><b>{f.label}</b>{note && <small>{state === 'ok' && <Icon name="check" size={13} weight={4} />}{note}{share !== null && <> · <span>{share} %</span></>}</small>}</label>
       {from !== null && !locked && <button className="step" tabIndex={-1} aria-label={`${f.label} o 0,1 méně`} onClick={() => step(-0.1)}>−</button>}
       {from !== null && !locked && <button className="step" tabIndex={-1} aria-label={`${f.label} o 0,1 více`} onClick={() => step(0.1)}>+</button>}
       <span className="box"><input id={`n-${id}`} inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder={missing ? 'chybí' : ''} readOnly={locked} aria-invalid={wrong !== null}
@@ -96,6 +102,7 @@ function NumberRow({ id, value, met, missing, locked, note, from, offer, commit 
         <label htmlFor={`n-${id}`}>{f.unit}</label></span>
       {wrong !== null && <em role="alert">Zadej číslo od {lo} do {hi.toLocaleString('cs-CZ')}</em>}
       {offer !== null && !locked && <button className="offer" tabIndex={-1} onClick={() => commit(offer)}>Podle maker {num(id, offer)}, doplnit</button>}
+      {share !== null && <i className="reach" aria-hidden="true" style={{ width: `${Math.min(100, share)}%` }} />}
     </div>
   );
 }

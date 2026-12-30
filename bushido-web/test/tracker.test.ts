@@ -1,3 +1,4 @@
+import { goalShare } from '../src/core/stats';
 import { describe, expect, it } from 'vitest';
 import { rank, rankColor } from '../src/core/fields';
 import { formatDay, fromYmd, mondayOf, parseDateCell, weekday } from '../src/core/dates';
@@ -202,4 +203,13 @@ describe('goals and missing input', () => {
     expect(days.map((d) => d.day)).toEqual([...tracker.days.keys()].filter((d) => d >= now - 7 && d < now && dayStatus(tracker, d) !== 'full').sort((a, b) => b - a));
     expect(missingOf(tracker, now + 1000)).toEqual([]);
   });
+});
+
+it('share of a goal', () => {
+  const goal = (min: number, max: number) => ({ min, max, ref: '', raw: '', formula: false }) as unknown as Parameters<typeof goalShare>[1];
+  expect(goalShare(95, goal(190, 190))).toBe(50);
+  expect(goalShare(32, goal(30, 35))).toBe(100);
+  expect(goalShare(42, goal(30, 35))).toBe(120);
+  expect(goalShare(null, goal(30, 35))).toBeNull();
+  expect(goalShare(10, undefined)).toBeNull();
 });

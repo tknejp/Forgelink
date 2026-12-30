@@ -123,6 +123,12 @@ export function goalState(id: FieldId, v: number | null | undefined, g: Goal | u
   return v < lo ? 'low' : v > hi && !MORE_IS_FINE.includes(id) ? 'high' : 'ok';
 }
 
+/** Percent of the goal reached; a goal given as a range counts as 100 anywhere inside it. */
+export function goalShare(v: number | null | undefined, g: Goal | undefined): number | null {
+  if (v === null || v === undefined || !g || !(g.min > 0)) return null;
+  return Math.round((v < g.min ? v / g.min : v > g.max ? v / g.max : 1) * 100);
+}
+
 /** The day's values the client still has to supply; formulas and mislabeled columns are not theirs to fill. */
 export function missingOf(t: Tracker, day: Day): FieldId[] {
   const row = t.days.get(day);
