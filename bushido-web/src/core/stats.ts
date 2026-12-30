@@ -1,6 +1,6 @@
 import { type Day, mondayOf } from './dates';
 import { type FieldId, FIELDS, rank } from './fields';
-import { type Goals, hasValue, NUTRITION, parseNumber, type Tracker, weekRows } from './tracker';
+import { type Goal, type Goals, hasValue, NUTRITION, parseNumber, type Tracker, weekRows } from './tracker';
 
 /** Fields a person fills in by hand and the coach waits for. */
 export const FEELINGS: FieldId[] = ['sleep', 'recovery', 'stress', 'hunger', 'hydration', 'performance'];
@@ -108,3 +108,27 @@ export function overview(t: Tracker, today: Day): Overview {
     lastFilled: filled.length ? Math.max(...filled) : null,
   };
 }
+
+/** More of these than the goal asks is not a miss. */
+const MORE_IS_FINE: FieldId[] = ['steps', 'fiber'];
+export type GoalState = 'ok' | 'low' | 'high';
+
+/** The range that counts as meeting a goal: 10 % around it. */
+export const goalZone = (g: Goal): [number, number] => [g.min * 0.9, g.max * 1.1];
+
+export function goalState(id: FieldId, v: number | null | undefined, g: Goal | undefined): GoalState | null {
+  if (v === null || v === undefined || !g || !(g.min > 0)) return null;
+  const [lo, hi] = goalZone(g);
+  return v < lo ? 'low' : v > hi && !MORE_IS_FINE.includes(id) ? 'high' : 'ok';
+}
+
+/** The day's values the client still has to supply; formulas and mislabeled columns are not theirs to fill. */
+export function missingOf(t: Tracker, day: Day): FieldId[] {
+  const row = t.days.get(day);
+  if (!row || t.duplicates.has(day)) return [];
+  return EXPECTED.filter((id) => row.cells[id] && !row.cells[id]!.formula && !hasValue(row, id) && !(row.mislabeled && NUTRITION.includes(id)));
+}
+
+/** Finished days of the last week with something missing, newest first. */
+export const toFill = (t: Tracker, today: Day): { day: Day; missing: FieldId[] }[] =>
+  Array.from({ length: 7 }, (_, i) => today - 1 - i).map((day) => ({ day, missing: missingOf(t, day) })).filter((d) => d.missing.length);

@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { type Day, formatDay, formatWeek, mondayOf, weekday } from '../core/dates';
-import { FIELDS, type FieldId, isRestDay, rank, rankColor, rankInk } from '../core/fields';
+import { type Day, formatWeek, mondayOf } from '../core/dates';
+import { FIELDS, type FieldId } from '../core/fields';
 import type { Client } from '../core/source';
-import { expenditure, FEELINGS, fulfilment, overview, type Week, weeksOf } from '../core/stats';
+import { expenditure, goalState, overview, type Week, weeksOf } from '../core/stats';
 import { parseGoal, parseNumber, type Patch, planGoals, weekRows } from '../core/tracker';
 import type { Remap, Save } from './App';
 import { reasons } from './CoachHome';
 import { Columns } from './Columns';
 import { goalText, num, signed, withUnit } from './format';
+import { Feelings } from './Feelings';
 import { Icon } from './Icon';
-import { WeightChart } from './WeightChart';
+import { TrendChart } from './TrendChart';
 
 interface Props { client: Client; today: Day; save: Save; remap: Remap; close: () => void }
 const TABLE: FieldId[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps'];
@@ -36,11 +37,11 @@ export function ClientDetail({ client, today, save, remap, close }: Props) {
               <div className="chart-head"><h2>Vývoj váhy</h2>
                 <Figure label="Za týden" value={now.avg.weight === undefined || prev?.avg.weight === undefined ? '–' : signed(now.avg.weight - prev.avg.weight)} />
                 <Figure label="Odhad výdeje" value={spend === null ? 'Málo dat' : withUnit('kcal', spend)} /></div>
-              <WeightChart weeks={weeks} />
+              <TrendChart weeks={weeks} id="weight" />
             </section>
             <Averages weeks={weeks} />
           </div>
-          <div><GoalsCard client={client} today={today} save={save} /><Feelings client={client} today={today} /></div>
+          <div><GoalsCard client={client} today={today} save={save} /><Feelings tracker={tracker} first={today - 7} title="Jak se cítil/a" notes /></div>
         </div>
       )}
     </main>
@@ -53,14 +54,14 @@ function Averages({ weeks }: { weeks: Week[] }) {
   const ids = TABLE.filter((id) => weeks.some((w) => w.avg[id] !== undefined));
   return (
     <section className="plate">
-      <div><h2>Týdenní průměry</h2><p className="muted">Pod průměrem je cíl. Červeně je víc než 10 % mimo.</p></div>
+      <div><h2>Týdenní průměry</h2><p className="muted">Pod průměrem je cíl. Zeleně je v cíli, červeně víc než 10 % mimo.</p></div>
       <div className="scroll"><table>
         <thead><tr><th scope="col">Týden</th><th scope="col">Váha</th>{ids.map((id) => <th scope="col" key={id}>{FIELDS[id].label}</th>)}</tr></thead>
         <tbody>{[...weeks].reverse().map((w) => (
           <tr key={w.monday}><th scope="row">{formatWeek(w.monday)}</th><td><b>{w.avg.weight === undefined ? '–' : num('weight', w.avg.weight)}</b></td>
             {ids.map((id) => {
-              const f = fulfilment(w, id), off = f !== null && Math.abs(f - 1) > 0.1, goal = goalText(id, w.goals[id]);
-              return <td key={id}><b className={off ? 'off' : ''}>{w.avg[id] === undefined ? '–' : num(id, w.avg[id]!)}{off && (f! > 1 ? ' ↑' : ' ↓')}</b>{goal && <i>{goal}</i>}</td>;
+              const s = goalState(id, w.avg[id], w.goals[id]), goal = goalText(id, w.goals[id]);
+              return <td key={id}><b className={s === 'ok' ? 'met' : s ? 'off' : ''}>{w.avg[id] === undefined ? '–' : num(id, w.avg[id]!)}{s === 'high' ? ' ↑' : s === 'low' ? ' ↓' : ''}</b>{goal && <i>{goal}</i>}</td>;
             })}</tr>
         ))}</tbody>
       </table></div>
@@ -127,37 +128,6 @@ function GoalsCard({ client, today, save }: { client: Client; today: Day; save: 
       {problem && <p className="notice bad" role="alert">{problem}</p>}
       <button className="primary" disabled={!dirty || bad.length > 0 || state === 'saving'} onClick={submit}>
         {state === 'saving' ? 'Ukládám…' : state === 'saved' && !dirty ? 'Uloženo do tabulky' : 'Uložit cíle'}</button>
-    </section>
-  );
-}
-
-/** The last seven finished days, each answer coloured from best to worst. */
-function Feelings({ client, today }: { client: Client; today: Day }) {
-  const { tracker } = client;
-  const range = Array.from({ length: 7 }, (_, i) => today - 7 + i);
-  const ids = FEELINGS.filter((id) => range.some((d) => tracker.days.get(d)?.cells[id]));
-  if (!ids.length) return null;
-  const notes = range.flatMap((d) => {
-    const v = tracker.days.get(d)?.cells.notes?.value;
-    return v ? [{ d, v: String(v) }] : [];
-  });
-  return (
-    <section className="plate">
-      <h2>Jak se cítil/a</h2>
-      <div className="feel" role="table" aria-label="Odpovědi za posledních 7 dní">
-        <div role="row"><span role="columnheader" aria-label="Otázka" />{range.map((d) => <i role="columnheader" key={d}>{['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'][weekday(d)]}</i>)}</div>
-        {ids.map((id) => (
-          <div role="row" key={id}><b role="rowheader">{FIELDS[id].label}</b>{range.map((d) => {
-            const v = tracker.days.get(d)?.cells[id]?.value;
-            const r = v ? rank(tracker.options[id] ?? [], v) : null;
-            const name = `${formatDay(d)}: ${v ? String(v) : 'nevyplněno'}`;
-            return <span role="cell" key={d} title={name} aria-label={name} className={v ? '' : 'none'} style={v ? { background: rankColor(id, r), color: rankInk(id, r) } : undefined}>
-              {!v ? '–' : r !== null ? r + 1 : isRestDay(String(v)) ? '×' : '?'}</span>;
-          })}</div>
-        ))}
-      </div>
-      <p className="muted">1 nejlepší, 5 nejhorší volba v tabulce, × bez tréninku.</p>
-      {notes.map(({ d, v }) => <p key={d} className="note"><b>{formatDay(d)}</b> {v}</p>)}
     </section>
   );
 }

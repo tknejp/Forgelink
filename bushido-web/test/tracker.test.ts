@@ -4,7 +4,7 @@ import { formatDay, fromYmd, mondayOf, parseDateCell, weekday } from '../src/cor
 import { demoSheets } from '../src/core/demo';
 import { suggestRole } from '../src/core/fields';
 import { openClient, saveTo } from '../src/core/source';
-import { dayStatus, expenditure, overview, weekOf, weeksOf } from '../src/core/stats';
+import { dayStatus, expenditure, goalState, missingOf, overview, toFill, weekOf, weeksOf } from '../src/core/stats';
 import { type Grid, parseGoal, parseNumber, parseTracker, planDay, planGoals, type RawTab } from '../src/core/tracker';
 
 const MON = fromYmd(2026, 10, 19);
@@ -167,5 +167,28 @@ describe('answer colours', () => {
   it('use the sheet shades for hydration', () => {
     expect(rankColor('hydration', 0)).toBe('#fcffbf');
     expect(rankColor('sleep', 4)).toBe('#c22f52');
+  });
+});
+
+describe('goals and missing input', () => {
+  const g = { min: 100, max: 100 } as never;
+  it('counts 10 % around the goal as met', () => {
+    expect([89, 90, 110, 111].map((v) => goalState('kcal', v, g))).toEqual(['low', 'ok', 'ok', 'high']);
+    expect(goalState('kcal', null, g)).toBeNull();
+    expect(goalState('kcal', 50, undefined)).toBeNull();
+  });
+  it('does not mind more steps or fibre', () => {
+    expect(goalState('steps', 200, g)).toBe('ok');
+    expect(goalState('fiber', 200, g)).toBe('ok');
+    expect(goalState('steps', 50, g)).toBe('low');
+  });
+  it('lists only finished days with an empty column the sheet has', async () => {
+    const now = fromYmd(2026, 12, 30);
+    const { tracker } = await openClient(demoSheets(now)[0], {});
+    const days = toFill(tracker, now);
+    expect(days.every((d) => d.day < now && d.day >= now - 7)).toBe(true);
+    for (const d of days) for (const id of d.missing) expect(tracker.days.get(d.day)!.cells[id]).toBeDefined();
+    expect(days.map((d) => d.day)).toEqual([...tracker.days.keys()].filter((d) => d >= now - 7 && d < now && dayStatus(tracker, d) !== 'full').sort((a, b) => b - a));
+    expect(missingOf(tracker, now + 1000)).toEqual([]);
   });
 });
