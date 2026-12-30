@@ -117,6 +117,6 @@ polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; } .zonekey
 .step { width: 42px; height: 48px; border-radius: 12px; background: var(--raised); font-size: 1.5rem; font-weight: 700; line-height: 1; touch-action: manipulation; } .offer { flex-basis: 100%; min-height: 44px; margin: 5px 0 3px; border-radius: 12px; border: 2px solid var(--gold-line); color: var(--gold-text); font-weight: 700; }
 @media (max-width: 379px) { [data-field=weight] small { display: none; } }
 @media (max-width: 379px) { .entry small .icon { display: none; } }
-@media (max-width: 349px) { .box { width: 120px; } .step, .numbers h2 small { display: none; } }
+@media (max-width: 349px) { .box { width: 122px; padding-right: 8px; } .box input { font-size: 1.15rem; padding-right: 4px; } .step, .numbers h2 small { display: none; } }
 /* The on-screen keyboard needs the room of the tabs. */
 @media (hover: none) { .phone:has(input:focus, textarea:focus) .tabs { display: none; } }
