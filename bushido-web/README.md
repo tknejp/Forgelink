@@ -2,7 +2,11 @@
 
 Web app for filling in the coach's Google Sheet comfortably, with an overview for the coach. First version, meant to be shown to the coach.
 
-**The clients' sheets are the only storage.** There is no server and no database: the app reads and writes each sheet directly, so Forgelink keeps filling the same sheet in the background. The browser remembers only which sheets were picked and the column choices, never health data.
+**The clients' sheets are the only storage.** There is no server and no database: the app reads and writes each sheet directly, so Forgelink keeps filling the same sheet in the background. The browser remembers only which sheets were picked and the column choices, never health data. The coach's check days live there too, so they don't follow the coach to another device yet.
+
+## The coach's weekly check
+
+`src/core/review.ts`: every client can have a weekday for the check. The list is ordered by whose turn it is, overdue first; a check done early or late settles the right week. Reminding works in the app, in the browser tab's title and through a prefilled weekly Google Calendar event.
 
 ## How columns are recognised
 

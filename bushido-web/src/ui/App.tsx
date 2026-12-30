@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { today as readToday } from '../core/dates';
-import { demoSheets } from '../core/demo';
+import { demoReviews, demoSheets } from '../core/demo';
 import { getToken, googleReady, pickSheets } from '../core/google';
 import { type Client, GoogleSheet, openClient, saveTo, type SheetSource } from '../core/source';
-import { loadMapping, loadSaved, type Role, storeMapping, storeSaved } from '../core/store';
+import { loadMapping, loadReview, loadSaved, type Role, storeMapping, storeReview, storeSaved } from '../core/store';
 import type { Mapping, Tracker, WritePlan } from '../core/tracker';
 import logo from '../logo.png';
 import { ClientHome } from './ClientHome';
@@ -135,7 +135,7 @@ export function App() {
       )}
       {!loading && session.role === 'coach' && (
         <CoachHome clients={clients} today={today} save={save} remap={remap}
-          add={session.demo ? undefined : () => connect('coach')} />
+          reviews={session.demo ? demoReviews(today) : { load: loadReview, store: storeReview }} add={session.demo ? undefined : () => connect('coach')} />
       )}
     </>
   );

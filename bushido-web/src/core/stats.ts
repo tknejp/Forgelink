@@ -79,6 +79,8 @@ export interface Overview {
   badSleep: boolean;
   /** Finished days of the last seven without any of the hand-filled fields. */
   missing: number;
+  /** Finished days of the last seven that ask for them. */
+  asked: number;
   weight: number | null;
   weightChange: number | null;
   kcal: number | null;
@@ -86,15 +88,31 @@ export interface Overview {
   lastFilled: Day | null;
 }
 
+/** Averages of seven days; unlike calendar weeks they say as much on a Monday as on a Sunday. */
+function sevenDays(t: Tracker, first: Day) {
+  const rows = Array.from({ length: 7 }, (_, i) => t.days.get(first + i)).filter((r) => r !== undefined && !t.duplicates.has(r.day)).map((r) => r!);
+  const weights = rows.map((r) => parseNumber(r.cells.weight?.value)).filter((n) => n !== null);
+  let eaten = 0, min = 0, max = 0;
+  for (const r of rows) {
+    const v = parseNumber(r.cells.kcal?.value), g = r.goals.kcal;
+    if (v === null || r.mislabeled || !g || !(g.min > 0)) continue;
+    eaten += v; min += g.min; max += g.max;
+  }
+  return {
+    weight: weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : null,
+    kcal: min ? (eaten < min ? eaten / min : eaten > max ? eaten / max : 1) : null,
+  };
+}
+
+/** The last seven finished days, compared with the seven before. */
 export function overview(t: Tracker, today: Day): Overview {
-  const weeks = weeksOf(t).filter((w) => w.monday <= today);
-  const now = weeks.at(-1);
-  const prev = weeks.at(-2);
-  let missing = 0;
+  const now = sevenDays(t, today - 7), prev = sevenDays(t, today - 14);
+  let missing = 0, asks = 0;
   for (let d = today - 7; d < today; d++) {
     const row = t.days.get(d);
     if (!row) continue;
     const asked = FEELINGS.filter((id) => row.cells[id]);
+    if (asked.length) asks++;
     if (asked.length && !asked.some((id) => hasValue(row, id))) missing++;
   }
   const filled = [...t.days.values()].filter((r) => r.day <= today && FEELINGS.some((id) => hasValue(r, id))).map((r) => r.day);
@@ -103,9 +121,10 @@ export function overview(t: Tracker, today: Day): Overview {
   return {
     badSleep: sleep.length === 3 && sleep.every((r) => r !== null && r >= 3),
     missing,
-    weight: now?.avg.weight ?? null,
-    weightChange: now?.avg.weight !== undefined && prev?.avg.weight !== undefined ? now.avg.weight - prev.avg.weight : null,
-    kcal: now ? fulfilment(now, 'kcal') : null,
+    asked: asks,
+    weight: now.weight,
+    weightChange: now.weight !== null && prev.weight !== null ? now.weight - prev.weight : null,
+    kcal: now.kcal,
     lastFilled: filled.length ? Math.max(...filled) : null,
   };
 }

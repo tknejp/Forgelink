@@ -1,5 +1,6 @@
-import { type Day, mondayOf, toYmd } from './dates';
+import { type Day, mondayOf, toYmd, weekday } from './dates';
 import { FIELDS, type FieldId } from './fields';
+import type { Review } from './review';
 import type { SheetSource } from './source';
 import type { Cell, CellWrite, Grid, RawTab } from './tracker';
 
@@ -18,26 +19,36 @@ interface Person {
   /** Sleeps badly lately. */
   tired?: boolean;
   textDates?: boolean;
+  /** Days until the coach's check (negative = overdue) and since the last one. */
+  check?: { due: number; ago: number };
   /** One long table instead of one per week. */
   single?: boolean;
 }
 
 const PEOPLE: Person[] = [
   {
-    name: 'Jan Ukázka', start: 92.4, trend: -0.35, goal: [190, 300, 80], adherence: 1.01, silent: 1, gaps: { blank: 14, sparse: 11, light: 4 },
+    name: 'Jan Ukázka', start: 92.4, trend: -0.35, goal: [190, 300, 80], adherence: 1.01, silent: 1, gaps: { blank: 14, sparse: 11, light: 4 }, check: { due: 1, ago: 6 },
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KROKY', 'steps'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['VÝKON', 'performance'], ['REGENERACE', 'recovery'], ['POZNÁMKY', 'notes']],
   },
   {
-    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, tired: true, textDates: true,
+    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, tired: true, textDates: true, check: { due: 0, ago: 7 },
     headers: [['Poznámka', 'notes'], ['Datum', 'date'], ['Spánek', 'sleep'], ['Regenerace', 'recovery'], ['Hmotnost (kg)', 'weight'], ['Kroky celkem', 'steps'], ['Bílkoviny (g)', 'protein'], ['Tuky (g)', 'fat'], ['Sacharidy (g)', 'carbs'], ['Kalorie', 'kcal'], ['Hlad', 'hunger'], ['Menstruace', 'menstruation']],
   },
   {
-    name: 'Petr Vzorový', start: 104.9, trend: 0.45, goal: [220, 380, 95], adherence: 1.16, silent: 6,
+    name: 'Petr Vzorový', start: 104.9, trend: 0.45, goal: [220, 380, 95], adherence: 1.16, silent: 6, check: { due: -2, ago: 9 },
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['SACHARIDY', 'carbs'], ['BÍLKOVINY', 'protein'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KCAL', 'kcal'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['STRES', 'stress'], ['KROKY', 'steps'], ['POZNÁMKY', 'notes']],
   },
   {
     name: 'Klára Zkušební', start: 71.2, trend: 0.05, goal: [140, 260, 70], adherence: 0.99, silent: 1, single: true,
     headers: [['Den', 'date'], ['Kcal', 'kcal'], ['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat'], ['Ranní váha', 'weight'], ['Kvalita jídla', 'x'], ['Délka spánku', 'sleep'], ['Stres', 'stress'], ['Výkon', 'performance']],
+  },
+  {
+    name: 'Lucie Zkusmá', start: 58.6, trend: 0.15, goal: [115, 240, 60], adherence: 1.02, silent: 1, check: { due: 3, ago: 4 },
+    headers: [['DATUM', 'date'], ['KROKY', 'steps'], ['VÁHA', 'weight'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['KCAL', 'kcal'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['POZNÁMKY', 'notes']],
+  },
+  {
+    name: 'Martin Nanečisto', start: 88.1, trend: -0.5, goal: [180, 230, 70], adherence: 0.84, silent: 1, check: { due: 5, ago: 2 },
+    headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['SPÁNEK', 'sleep'], ['REGENERACE', 'recovery'], ['STRES', 'stress'], ['KROKY', 'steps']],
   },
 ];
 
@@ -142,3 +153,12 @@ class DemoSheet implements SheetSource {
 }
 
 export const demoSheets = (today: Day): SheetSource[] => PEOPLE.map((p, i) => new DemoSheet(p, i + 7, today));
+
+/** Check days for the demo, gone when it is left. */
+export const demoReviews = (today: Day) => ({
+  load: (id: string): Review | null => {
+    const c = PEOPLE[Number(id.slice(5)) - 7]?.check;
+    return c ? { weekday: weekday(today + c.due), covers: today + c.due - 7, at: today - c.ago } : null;
+  },
+  store: () => {},
+});

@@ -1,6 +1,7 @@
+import type { Review } from './review';
 import type { Mapping } from './tracker';
 
-/** What stays in this browser: which sheets were picked and column choices. Never health data. */
+/** What stays in this browser: which sheets were picked, column choices and the coach's check days. Never health data. */
 export type Role = 'client' | 'coach';
 export interface Saved { role: Role; sheets: string[] }
 
@@ -22,3 +23,5 @@ export const loadSaved = () => read<Saved | null>('saved', null);
 export const storeSaved = (s: Saved | null) => write('saved', s);
 export const loadMapping = (id: string) => read<Mapping>(`columns.${id}`, {});
 export const storeMapping = (id: string, m: Mapping) => write(`columns.${id}`, m);
+export const loadReview = (id: string) => read<Review | null>(`review.${id}`, null);
+export const storeReview = (id: string, r: Review) => write(`review.${id}`, r);

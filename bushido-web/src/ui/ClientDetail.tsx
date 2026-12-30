@@ -1,41 +1,42 @@
 import { useState } from 'react';
 import { type Day, formatWeek, mondayOf } from '../core/dates';
 import { FIELDS, type FieldId } from '../core/fields';
+import type { Review } from '../core/review';
 import type { Client } from '../core/source';
 import { expenditure, goalState, overview, type Week, weeksOf } from '../core/stats';
 import { parseGoal, parseNumber, type Patch, planGoals, weekRows } from '../core/tracker';
 import type { Remap, Save } from './App';
 import { reasons } from './CoachHome';
 import { Columns } from './Columns';
-import { goalText, num, signed, withUnit } from './format';
+import { goalText, num, withUnit } from './format';
 import { Feelings } from './Feelings';
 import { Icon } from './Icon';
+import { ReviewCard } from './Review';
 import { TrendChart } from './TrendChart';
 
-interface Props { client: Client; today: Day; save: Save; remap: Remap; close: () => void }
+interface Props { client: Client; today: Day; save: Save; remap: Remap; close: () => void; review: Review | null; setReview: (r: Review) => void; next: { name: string; go: () => void } | null }
 const TABLE: FieldId[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps'];
 
-export function ClientDetail({ client, today, save, remap, close }: Props) {
+export function ClientDetail({ client, today, save, remap, close, review, setReview, next }: Props) {
   const [columns, setColumns] = useState(false);
   if (columns) return <Columns client={client} remap={remap} close={() => setColumns(false)} />;
   const { tracker } = client;
   const weeks = weeksOf(tracker).filter((w) => w.monday <= today).slice(-12);
   const now = weeks.at(-1);
-  const prev = weeks.at(-2);
   const spend = expenditure(weeks, today);
 
-  const why = reasons(client, overview(tracker, today));
+  const o = overview(tracker, today), why = reasons(client, o);
   return (
     <main className="page">
       <button className="link" onClick={close}><Icon name="left" size={20} weight={3} />Klienti</button>
-      <div className="pagehead"><div className="who"><h1>{client.name}</h1>{why.map((w) => <span className="flag" key={w}>{w}</span>)}</div>
+      <div className="pagehead"><h1>{client.name}</h1>
         <button className="soft" onClick={() => setColumns(true)}>Sloupce</button></div>
+      <ReviewCard client={client} review={review} o={o} why={why} today={today} set={setReview} next={next} />
       {!now ? <p className="notice bad">V tabulce jsem nenašel denní hodnoty. Zkontroluj sloupce nebo vybraný soubor.</p> : (
         <div className="detail">
           <div>
             <section className="plate">
               <div className="chart-head"><h2>Vývoj váhy</h2>
-                <Figure label="Za týden" value={now.avg.weight === undefined || prev?.avg.weight === undefined ? '–' : signed(now.avg.weight - prev.avg.weight)} />
                 <Figure label="Odhad výdeje" value={spend === null ? 'Málo dat' : withUnit('kcal', spend)} /></div>
               <TrendChart weeks={weeks} id="weight" />
             </section>
