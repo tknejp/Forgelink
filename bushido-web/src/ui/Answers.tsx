@@ -4,7 +4,9 @@ import { FIELD_IDS, FIELDS, type FieldId, isRestDay, QUESTIONS, rank, rankColor,
 import { questionsOf } from '../core/stats';
 import { hasValue, type Tracker } from '../core/tracker';
 import { Icon } from './Icon';
+import { SaveProblem, SaveState } from './SaveState';
 import type { Autosave } from './useAutosave';
+import { useField } from './useField';
 
 /** More of it is worse, so the bars grow towards the bad end. */
 const RISING: FieldId[] = ['stress', 'hunger'];
@@ -25,9 +27,9 @@ export function Answers({ tracker, day, today, auto }: { tracker: Tracker; day: 
   const id = asked[step] as FieldId | undefined;
   const next = () => go(single ? asked.length : step + 1);
   const pick = (o: string) => { auto.set(day, id!, o); next(); };
-  const state = auto.state(day);
-  const status = <span className="saving" role="status">{state === 'saving' ? 'Ukládám…' : state === 'saved' ? <><Icon name="check" size={16} weight={3.5} />Uloženo</> : null}</span>;
-  const failed = state === 'failed' && <p className="notice bad" role="alert">{auto.problem!.text} <button onClick={auto.retry}>Zkusit znovu</button></p>;
+  const mine = FIELD_IDS.filter((f) => FIELDS[f].kind !== 'number');
+  const status = <SaveState state={auto.state(day, mine)} />;
+  const failed = <SaveProblem auto={auto} day={day} ids={mine} />;
 
   if (id) {
     const options = tracker.options[id]!;
@@ -87,15 +89,6 @@ export function Answers({ tracker, day, today, auto }: { tracker: Tracker; day: 
 
 /** Saves after a pause in typing, on leaving the field, and when the day changes. */
 function Text({ label, hint, value, commit }: { label: string; hint: string; value: string; commit: (v: string) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const last = useRef({ text, commit });
-  last.current = { text, commit };
-  const flush = () => { if (last.current.text !== null) { last.current.commit(last.current.text); last.current.text = null; } };
-  useEffect(() => {
-    if (text === null) return;
-    const t = setTimeout(flush, 1200);
-    return () => clearTimeout(t);
-  }, [text]);
-  useEffect(() => flush, []);
-  return <label className="textfield">{label}<textarea rows={2} value={text ?? value} placeholder={hint} onChange={(e) => setText(e.target.value)} onBlur={flush} /></label>;
+  const field = useField(commit, 1200);
+  return <label className="textfield">{label}<textarea rows={2} value={field.text ?? value} placeholder={hint} onChange={(e) => field.type(e.target.value)} onBlur={field.leave} /></label>;
 }

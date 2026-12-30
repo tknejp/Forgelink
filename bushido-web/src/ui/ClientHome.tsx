@@ -37,7 +37,7 @@ export function ClientHome({ client, today, save, remap }: Props) {
           <b>{pending === 1 ? 'Jeden sloupec tabulky potřebuje potvrdit' : `Sloupce tabulky k potvrzení: ${pending}`}</b><Icon name="right" size={18} weight={3} />
         </button>
       )}
-      {tab === 'day' && <DayTab client={client} day={picked} today={today} pick={setPicked} auto={auto} save={save} columns={() => showColumns(true)} />}
+      {tab === 'day' && <DayTab client={client} day={picked} today={today} pick={setPicked} auto={auto} columns={() => showColumns(true)} />}
       {tab === 'calendar' && <Calendar tracker={tracker} today={today} selected={picked} onSelect={(d) => { setPicked(d); setTab('day'); scrollTo(0, 0); }} />}
       {tab === 'week' && <WeekTab tracker={tracker} today={today} />}
       <nav className="tabs" aria-label="Hlavní">

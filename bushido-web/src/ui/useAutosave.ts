@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { Day } from '../core/dates';
 import { FIELD_IDS, type FieldId } from '../core/fields';
 import type { Client } from '../core/source';
-import { type DayRow, type Patch, planDay } from '../core/tracker';
+import { type DayRow, parseNumber, type Patch, planDay } from '../core/tracker';
 import type { Save } from './App';
 
-export type Draft = Partial<Record<FieldId, string | boolean>>;
+export type Draft = Partial<Record<FieldId, string | number | boolean>>;
 
 /** What a draft really changes in the sheet. */
 export function patchOf(row: DayRow | undefined, draft: Draft): Patch {
@@ -13,10 +13,14 @@ export function patchOf(row: DayRow | undefined, draft: Draft): Patch {
   for (const f of FIELD_IDS) {
     const v = draft[f], cell = row?.cells[f];
     if (v === undefined || !cell) continue;
-    if (v !== (typeof v === 'boolean' ? cell.value === true : String(cell.value ?? ''))) patch[f] = v;
+    const now = typeof v === 'boolean' ? cell.value === true : typeof v === 'number' ? parseNumber(cell.value) : String(cell.value ?? '');
+    if (v !== now) patch[f] = v;
   }
   return patch;
 }
+
+interface Sent { day: Day; ids: FieldId[] }
+const about = (s: Sent | null, day: Day, ids: FieldId[]) => s?.day === day && s.ids.some((id) => ids.includes(id));
 
 /**
  * Answers go to the sheet as soon as they are given, one write at a time.
@@ -24,9 +28,9 @@ export function patchOf(row: DayRow | undefined, draft: Draft): Patch {
  */
 export function useAutosave(client: Client, save: Save) {
   const [drafts, setDrafts] = useState<Record<Day, Draft>>({});
-  const [busy, setBusy] = useState<Day | null>(null);
-  const [saved, setSaved] = useState<Day | null>(null);
-  const [problem, setProblem] = useState<{ day: Day; text: string } | null>(null);
+  const [busy, setBusy] = useState<Sent | null>(null);
+  const [saved, setSaved] = useState<Sent | null>(null);
+  const [problem, setProblem] = useState<Sent & { text: string } | null>(null);
 
   const waiting = Object.keys(drafts).map(Number).find((d) => Object.keys(patchOf(client.tracker.days.get(d), drafts[d])).length > 0);
   const pending = waiting !== undefined;
@@ -46,12 +50,13 @@ export function useAutosave(client: Client, save: Save) {
   useEffect(() => {
     if (waiting === undefined || busy !== null || problem) return;
     const sent = drafts[waiting], patch = patchOf(client.tracker.days.get(waiting), sent);
-    setBusy(waiting);
+    const what: Sent = { day: waiting, ids: Object.keys(patch) as FieldId[] };
+    setBusy(what);
     latest.current(client.source.id, (t) => planDay(t, waiting, patch)).then(() => {
       // Keep only what was changed again meanwhile.
       setDrafts((all) => ({ ...all, [waiting]: Object.fromEntries(Object.entries(all[waiting] ?? {}).filter(([f, v]) => sent[f as FieldId] !== v)) }));
-      setSaved(waiting);
-    }, (e: Error) => setProblem({ day: waiting, text: e.message })).finally(() => setBusy(null));
+      setSaved(what);
+    }, (e: Error) => setProblem({ ...what, text: e.message })).finally(() => setBusy(null));
   }, [drafts, busy, problem, waiting, client]);
 
   useEffect(() => {
@@ -63,8 +68,14 @@ export function useAutosave(client: Client, save: Save) {
 
   return {
     draft: (day: Day): Draft => drafts[day] ?? {},
-    set: (day: Day, f: FieldId, v: string | boolean) => { setProblem(null); setDrafts((all) => ({ ...all, [day]: { ...all[day], [f]: v } })); },
-    state: (day: Day) => (problem?.day === day ? 'failed' as const : busy === day || Object.keys(patchOf(client.tracker.days.get(day), drafts[day] ?? {})).length ? 'saving' as const : saved === day ? 'saved' as const : null),
+    set: (day: Day, f: FieldId, v: string | number | boolean) => { setProblem(null); setDrafts((all) => ({ ...all, [day]: { ...all[day], [f]: v } })); },
+    /** How saving goes for these fields of a day. */
+    state: (day: Day, ids: FieldId[]) => {
+      if (about(problem, day, ids)) return 'failed' as const;
+      const mine = Object.keys(patchOf(client.tracker.days.get(day), drafts[day] ?? {})) as FieldId[];
+      if (about(busy, day, ids) || mine.some((id) => ids.includes(id))) return 'saving' as const;
+      return about(saved, day, ids) ? 'saved' as const : null;
+    },
     problem,
     retry: () => setProblem(null),
   };

@@ -21,7 +21,7 @@ Writes send values only, re-read the sheet first, and skip formulas. A date that
 
 ## Filling in
 
-Questions are answered on the day's page and each answer is written right away, one write at a time (`src/ui/useAutosave.ts`). A failed write keeps the answer and offers a retry.
+Numbers and questions are filled in on the day's page and each value is written right away, one write at a time (`src/ui/useAutosave.ts`). A failed write keeps the answer and offers a retry.
 
 ## Run
 
