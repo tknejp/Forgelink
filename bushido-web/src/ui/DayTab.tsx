@@ -10,7 +10,7 @@ import { useSwipe } from './useSwipe';
 
 interface Props { client: Client; day: Day; today: Day; pick: (d: Day) => void; go: (what: 'flow' | 'numbers', day: Day) => void; columns: () => void }
 
-const STATUS: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', empty: 'prázdné', none: 'není v tabulce' };
+const STATUS: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', few: 'většina chybí', empty: 'prázdné', none: 'není v tabulce' };
 const AT = ['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'];
 
 export function DayTab({ client, day, today, pick, go, columns }: Props) {
@@ -54,7 +54,7 @@ export function DayTab({ client, day, today, pick, go, columns }: Props) {
         {!now && <button className="text back" onClick={() => move(today)}>Zpět na dnešek<Icon name="right" size={16} weight={3} /></button>}
         {usable && asked.length > 0 && (left ? (
           <section className="hero">
-            <div className="row"><div><h2>{now ? 'Jak ti dnes bylo?' : `Jak ti bylo ${AT[weekday(day)]}?`}</h2><p>{left === asked.length ? `${answers(left)}, asi 20 vteřin` : `Zbývá ${answers(left)}`}</p></div><Chevrons size={32} dim /></div>
+            <div className="row"><div><h2>{now ? 'Jak ti dnes bylo?' : `Jak ti bylo ${AT[weekday(day)]}?`}</h2><p>{left === asked.length ? `${answers(left)}, asi 20 vteřin` : `Zbývá ${answers(left)}`}</p></div><Chevrons size={32} /></div>
             <button onClick={() => go('flow', day)}>{left < asked.length ? 'Doplnit' : now ? 'Vyplnit dnešek' : 'Vyplnit den'} <Icon name="right" size={20} weight={3} /></button>
           </section>
         ) : (

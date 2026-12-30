@@ -13,6 +13,8 @@ interface Person {
   adherence: number;
   /** Days since the hand-filled fields were last filled. */
   silent: number;
+  /** Days ago with nothing at all, with only weight and steps, and without weight. */
+  gaps?: { blank: number; sparse: number; light: number };
   /** Sleeps badly lately. */
   tired?: boolean;
   textDates?: boolean;
@@ -22,7 +24,7 @@ interface Person {
 
 const PEOPLE: Person[] = [
   {
-    name: 'Jan Ukázka', start: 92.4, trend: -0.35, goal: [190, 300, 80], adherence: 1.01, silent: 1,
+    name: 'Jan Ukázka', start: 92.4, trend: -0.35, goal: [190, 300, 80], adherence: 1.01, silent: 1, gaps: { blank: 14, sparse: 11, light: 4 },
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KROKY', 'steps'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['VÝKON', 'performance'], ['REGENERACE', 'recovery'], ['POZNÁMKY', 'notes']],
   },
   {
@@ -74,6 +76,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
     for (let i = 0; i < 7; i++) {
       const day = first + w * 7 + i;
       const past = day < today;
+      const ago = today - day;
       const weekend = i > 4 ? 1.06 : 1;
       const P = Math.round(around(protein, 0.08));
       const C = Math.round(around(carbs * p.adherence * weekend, 0.12));
@@ -88,6 +91,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
         const { y, m, d } = toYmd(day);
         if (id === 'date') return p.textDates ? `${d}.${m}.${y}` : day;
         if (id === 'menstruation') return false;
+        if (ago === p.gaps?.blank || (ago === p.gaps?.sparse && id !== 'weight' && id !== 'steps') || (ago === p.gaps?.light && id === 'weight')) return null;
         if (id === 'weight') return day <= today && rnd() > 0.06 ? Math.round((p.start + (p.trend * (w * 7 + i)) / 7 + (rnd() - 0.5) * 0.9) * 10) / 10 : null;
         if (!past || id === 'x') return null;
         switch (id) {

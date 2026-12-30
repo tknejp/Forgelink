@@ -17,8 +17,8 @@ export const Icon = ({ name, size = 22, weight = 2 }: { name: keyof typeof PATHS
 );
 
 /** The three arrows from the brand's posts. */
-export const Chevrons = ({ size = 30, dim = false }: { size?: number; dim?: boolean }) => (
+export const Chevrons = ({ size = 30 }: { size?: number }) => (
   <svg aria-hidden="true" className="icon" width={size * 2.4} height={size} viewBox="0 0 240 100">
-    {['#f7f4f4', '#ddb765', dim ? '#7e1630' : '#c22f52'].map((c, i) => <path key={c} d={`M${i * 74} 0h38l50 50-50 50h-38l50-50z`} fill={c} />)}
+    {['var(--text)', '#ddb765', '#c22f52'].map((c, i) => <path key={c} d={`M${i * 74} 0h38l50 50-50 50h-38l50-50z`} fill={c} />)}
   </svg>
 );

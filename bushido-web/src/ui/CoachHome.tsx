@@ -55,7 +55,7 @@ export function CoachHome({ clients, today, save, remap, add }: Props) {
   );
 }
 
-const NAMES: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', empty: 'prázdné', none: 'není v tabulce' };
+const NAMES: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', few: 'většina chybí', empty: 'prázdné', none: 'není v tabulce' };
 function Strip({ client, today }: { client: Client; today: Day }) {
   const list = Array.from({ length: 7 }, (_, i) => dayStatus(client.tracker, today - 7 + i));
   return <span className="plates" role="img" aria-label={`Posledních 7 dní: ${list.map((s) => NAMES[s]).join(', ')}`}>{list.map((s, i) => <i key={i} className={s} />)}</span>;

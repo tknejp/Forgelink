@@ -6,7 +6,8 @@ import { type Goal, type Goals, hasValue, NUTRITION, parseNumber, type Tracker, 
 export const FEELINGS: FieldId[] = ['sleep', 'recovery', 'stress', 'hunger', 'hydration', 'performance'];
 const EXPECTED: FieldId[] = ['weight', 'kcal', 'protein', 'carbs', 'fat', ...FEELINGS];
 
-export type DayStatus = 'full' | 'partial' | 'empty' | 'none';
+/** From best to worst; `few` = less than half filled. */
+export type DayStatus = 'full' | 'partial' | 'few' | 'empty' | 'none';
 
 /** Only columns the client's sheet really has count. */
 export function dayStatus(t: Tracker, day: Day): DayStatus {
@@ -14,7 +15,7 @@ export function dayStatus(t: Tracker, day: Day): DayStatus {
   if (!row || t.duplicates.has(day)) return 'none';
   const wanted = EXPECTED.filter((id) => row.cells[id]);
   const filled = wanted.filter((id) => hasValue(row, id)).length;
-  return filled === 0 ? 'empty' : filled === wanted.length ? 'full' : 'partial';
+  return filled === 0 ? 'empty' : filled === wanted.length ? 'full' : filled * 2 < wanted.length ? 'few' : 'partial';
 }
 
 export interface Week {

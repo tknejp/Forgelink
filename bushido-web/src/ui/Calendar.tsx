@@ -5,7 +5,7 @@ import type { Tracker } from '../core/tracker';
 import { Icon } from './Icon';
 
 const MONTHS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
-const TEXT: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', empty: 'prázdné', none: 'není v tabulce' };
+const TEXT: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', few: 'většina chybí', empty: 'prázdné', none: 'není v tabulce' };
 
 interface Props { tracker: Tracker; today: Day; selected: Day; onSelect: (d: Day) => void }
 
@@ -36,7 +36,7 @@ export function Calendar({ tracker, today, selected, onSelect }: Props) {
           );
         })}
       </div>
-      <div className="legend"><span><i className="full" />Vyplněno</span><span><i className="partial" />Něco chybí</span><span className="empty"><i />Prázdné</span></div>
+      <div className="legend"><span><i className="full" />Vyplněno</span><span><i className="partial" />Něco chybí</span><span><i className="few" />Většina chybí</span><span><i className="empty" />Prázdné</span></div>
       <p className="muted hint">Klepnutím den otevřeš.</p>
     </section>
   );

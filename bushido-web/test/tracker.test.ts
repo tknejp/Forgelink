@@ -170,6 +170,17 @@ describe('answer colours', () => {
   });
 });
 
+describe('day status', () => {
+  it('goes from empty through few and partial to full', async () => {
+    const now = fromYmd(2026, 12, 30);
+    const { tracker } = await openClient(demoSheets(now)[0], {});
+    const day = now - 1, row = tracker.days.get(day)!;
+    const ids = (['weight', 'kcal', 'protein', 'carbs', 'fat', 'sleep', 'recovery', 'stress', 'hunger', 'hydration', 'performance'] as const).filter((id) => row.cells[id]);
+    const at = (n: number) => { ids.forEach((id, i) => { row.cells[id]!.value = i < n ? 1 : ''; }); return dayStatus(tracker, day); };
+    expect([0, 1, Math.ceil(ids.length / 2), ids.length - 1, ids.length].map(at)).toEqual(['empty', 'few', 'partial', 'partial', 'full']);
+  });
+});
+
 describe('goals and missing input', () => {
   const g = { min: 100, max: 100 } as never;
   it('counts 10 % around the goal as met', () => {
