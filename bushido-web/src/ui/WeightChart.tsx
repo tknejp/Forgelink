@@ -1,11 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDay, formatWeek } from '../core/dates';
 import type { Week } from '../core/stats';
 import { withUnit } from './format';
 
-const W = 600, H = 200, L = 46, R = 92, T = 14, B = 28;
+const H = 200, T = 14, B = 28;
+
+const PHONE = matchMedia('(max-width: 600px)');
 
 export function WeightChart({ weeks }: { weeks: Week[] }) {
+  // A phone gets a narrower drawing, so its labels are not scaled down.
+  const [narrow, setNarrow] = useState(PHONE.matches);
+  useEffect(() => {
+    const f = () => setNarrow(PHONE.matches);
+    PHONE.addEventListener('change', f);
+    return () => PHONE.removeEventListener('change', f);
+  }, []);
+  const [W, L, R] = narrow ? [300, 38, 70] : [600, 60, 104];
   const [at, setAt] = useState<number | null>(null);
   const pts = weeks.flatMap((w) => (w.avg.weight === undefined ? [] : [{ m: w.monday, v: w.avg.weight }]));
   if (pts.length < 2) return <p className="muted">Zatím je tu málo vážení.</p>;
@@ -18,7 +28,7 @@ export function WeightChart({ weeks }: { weeks: Week[] }) {
   const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => min + i * step);
   const last = pts.at(-1)!;
   const sel = at === null ? null : pts[at];
-  const every = Math.ceil(pts.length / 5);
+  const every = Math.ceil(pts.length / (narrow ? 3 : 5));
 
   return (
     <div className="chart">

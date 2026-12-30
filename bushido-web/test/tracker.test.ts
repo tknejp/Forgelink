@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rank, rankColor } from '../src/core/fields';
 import { formatDay, fromYmd, mondayOf, parseDateCell, weekday } from '../src/core/dates';
 import { demoSheets } from '../src/core/demo';
 import { suggestRole } from '../src/core/fields';
@@ -148,5 +149,23 @@ describe('demo clients', () => {
     expect(overview(all[0].tracker, now).missing).toBe(0);
     expect(dayStatus(all[2].tracker, now - 1)).toBe('partial');
     expect(formatDay(now)).toBe('30. 12.');
+  });
+});
+
+describe('answer colours', () => {
+  const stress = ['Žádný stres', 'Nízký stres', 'Průměrný', 'Vysoký stres', 'Velmi vysoký stres'];
+  it('go from best to worst in the order of the sheet', () => {
+    expect(stress.map((o) => rank(stress, o))).toEqual([0, 1, 2, 3, 4]);
+    expect(rank(['a', 'b', 'c'], 'c')).toBe(4);
+    expect(rank(stress, 'něco jiného')).toBeNull();
+  });
+  it('leave a rest day unrated wherever it is listed', () => {
+    const o = ['Bez tréninku', 'Výborný', 'Dobrý', 'Průměrný', 'Podprůměrný', 'Velmi podprůměrný'];
+    expect(rank(o, 'Bez tréninku')).toBeNull();
+    expect(rank(o, 'Výborný')).toBe(0);
+  });
+  it('use the sheet shades for hydration', () => {
+    expect(rankColor('hydration', 0)).toBe('#fcffbf');
+    expect(rankColor('sleep', 4)).toBe('#c22f52');
   });
 });

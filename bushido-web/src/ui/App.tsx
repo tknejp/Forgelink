@@ -8,6 +8,8 @@ import type { Mapping, Tracker, WritePlan } from '../core/tracker';
 import logo from '../logo.png';
 import { ClientHome } from './ClientHome';
 import { CoachHome } from './CoachHome';
+import { Icon } from './Icon';
+import { currentTheme, onSystemTheme, setTheme } from './theme';
 
 export type Save = (id: string, plan: (t: Tracker) => WritePlan) => Promise<void>;
 export type Remap = (id: string, mapping: Mapping) => Promise<void>;
@@ -16,6 +18,14 @@ interface Session { role: Role; demo: boolean; sources: SheetSource[] }
 
 const google = (ids: string[]) => ids.map((id) => new GoogleSheet(id, getToken));
 const message = (e: unknown) => (e instanceof TypeError ? 'Nejsi online. Zkus to znovu, až budeš připojený.' : e instanceof Error ? e.message : 'Něco se nepovedlo.');
+
+function ThemeButton() {
+  const [theme, set] = useState(currentTheme);
+  useEffect(() => onSystemTheme(() => set(currentTheme())), []);
+  const other = theme === 'light' ? 'dark' : 'light';
+  const label = other === 'light' ? 'Světlý režim' : 'Tmavý režim';
+  return <button className="square theme" aria-label={label} title={label} onClick={() => { setTheme(other); set(other); }}><Icon name={other === 'light' ? 'sun' : 'moon'} /></button>;
+}
 
 export function App() {
   const [today, setToday] = useState(() => readToday());
@@ -84,6 +94,7 @@ export function App() {
     const demo = (role: Role) => start({ role, demo: true, sources: role === 'coach' ? demoSheets(today) : demoSheets(today).slice(0, 1) });
     return (
       <main className="welcome">
+        <ThemeButton />
         <img src={logo} alt="" width={104} height={117} />
         <h1>Bushido coaching</h1>
         <p className="muted">Denní zápis bez tabulky. Všechno se samo uloží tam, kde to kouč čeká.</p>
@@ -109,12 +120,13 @@ export function App() {
   const leave = () => { setSession(null); setProblem(null); };
   return (
     <>
-      <header className="top">
+      <header className={session.role === 'coach' ? 'top wide' : 'top'}>
         <button className="brand" onClick={leave} aria-label="Zpět na úvod">
           <img src={logo} alt="" width={32} height={36} />
           <span>Bushido coaching</span>
         </button>
-        {session.demo && <span className="tag">Ukázka, vymyšlená data</span>}
+        {session.demo && <span className="tag">Ukázka</span>}
+        <ThemeButton />
       </header>
       {problem && <p className="notice bad" role="alert">{problem}</p>}
       {loading && <p className="muted loading" role="status">Načítám tabulky…</p>}

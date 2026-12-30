@@ -15,3 +15,4 @@ export const signed = (v: number) => {
 export const goalText = (id: FieldId, g: Goal | undefined) =>
   !g || Number.isNaN(g.min) ? null : g.min === g.max ? num(id, g.min) : `${num(id, g.min)}–${num(id, g.max)}`;
 export const days = (n: number) => `${n} ${n === 1 ? 'den' : n < 5 ? 'dny' : 'dní'}`;
+export const answers = (n: number) => `${n} ${n === 1 ? 'odpověď' : n < 5 ? 'odpovědi' : 'odpovědí'}`;

@@ -15,6 +15,10 @@ Web app for filling in the coach's Google Sheet comfortably, with an overview fo
 
 Writes send values only, re-read the sheet first, and skip formulas. A date that appears twice is refused.
 
+## Look
+
+`src/ui/style.css` holds both themes as variables; the device decides until the person picks one (`src/ui/theme.ts`). Options are shown exactly as the sheet words them. Their colours (`rank`, `rankColor` in `src/core/fields.ts`) follow the order in the sheet, best first; hydration uses the sheet's own shades.
+
 ## Run
 
 ```bash

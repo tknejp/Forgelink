@@ -1,9 +1,9 @@
 import { type Day, mondayOf } from './dates';
-import { type FieldId, FIELDS } from './fields';
+import { type FieldId, FIELDS, rank } from './fields';
 import { type Goals, hasValue, NUTRITION, parseNumber, type Tracker, weekRows } from './tracker';
 
 /** Fields a person fills in by hand and the coach waits for. */
-export const FEELINGS: FieldId[] = ['hunger', 'hydration', 'sleep', 'stress', 'performance', 'recovery'];
+export const FEELINGS: FieldId[] = ['sleep', 'recovery', 'stress', 'hunger', 'hydration', 'performance'];
 const EXPECTED: FieldId[] = ['weight', 'kcal', 'protein', 'carbs', 'fat', ...FEELINGS];
 
 export type DayStatus = 'full' | 'partial' | 'empty' | 'none';
@@ -69,7 +69,13 @@ export function expenditure(weeks: Week[], today: Day): number | null {
   return last.length ? last.reduce((x, y) => x + y, 0) / last.length : null;
 }
 
+/** Hand-filled fields with a list of options in this client's sheet, in asking order. */
+export const questionsOf = (t: Tracker, day: Day): FieldId[] =>
+  [...FEELINGS, 'training' as const].filter((id) => t.days.get(day)?.cells[id] && !t.days.get(day)!.cells[id]!.formula && t.options[id]?.length);
+
 export interface Overview {
+  /** The last three answers about sleep were all in the worse half. */
+  badSleep: boolean;
   /** Finished days of the last seven without any of the hand-filled fields. */
   missing: number;
   weight: number | null;
@@ -91,7 +97,10 @@ export function overview(t: Tracker, today: Day): Overview {
     if (asked.length && !asked.some((id) => hasValue(row, id))) missing++;
   }
   const filled = [...t.days.values()].filter((r) => r.day <= today && FEELINGS.some((id) => hasValue(r, id))).map((r) => r.day);
+  const sleep = [...t.days.values()].filter((r) => r.day <= today && r.day >= today - 7 && hasValue(r, 'sleep'))
+    .sort((a, b) => b.day - a.day).slice(0, 3).map((r) => rank(t.options.sleep ?? [], r.cells.sleep!.value));
   return {
+    badSleep: sleep.length === 3 && sleep.every((r) => r !== null && r >= 3),
     missing,
     weight: now?.avg.weight ?? null,
     weightChange: now?.avg.weight !== undefined && prev?.avg.weight !== undefined ? now.avg.weight - prev.avg.weight : null,

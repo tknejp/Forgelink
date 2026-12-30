@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type Day, fromYmd, toYmd, weekday, formatDay } from '../core/dates';
 import { dayStatus, type DayStatus } from '../core/stats';
 import type { Tracker } from '../core/tracker';
+import { Icon } from './Icon';
 
 const MONTHS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
 const TEXT: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', empty: 'prázdné', none: 'není v tabulce' };
@@ -15,12 +16,11 @@ export function Calendar({ tracker, today, selected, onSelect }: Props) {
   const move = (by: number) => { const { y, m } = toYmd(by < 0 ? first - 1 : next); setAt({ y, m }); };
 
   return (
-    <section className="card">
-      <div className="month">
-        <button className="round" aria-label="Předchozí měsíc" onClick={() => move(-1)}>‹</button>
-        <h2>{MONTHS[at.m - 1]} {at.y}</h2>
-        <button className="round" aria-label="Další měsíc" disabled={next > today} onClick={() => move(1)}>›</button>
-      </div>
+    <section>
+      <div className="hello"><h1>{MONTHS[at.m - 1]} <small>{at.y}</small></h1><div className="row">
+        <button className="square" aria-label="Předchozí měsíc" onClick={() => move(-1)}><Icon name="left" /></button>
+        <button className="square" aria-label="Další měsíc" disabled={next > today} onClick={() => move(1)}><Icon name="right" /></button>
+      </div></div>
       <div className="grid">
         {['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'].map((d) => <span className="dow" key={d}>{d}</span>)}
         {Array.from({ length: next - first }, (_, i) => {
@@ -28,7 +28,7 @@ export function Calendar({ tracker, today, selected, onSelect }: Props) {
           const status = dayStatus(tracker, day);
           return (
             <button key={day} disabled={day > today}
-              className={`day ${day <= today ? status : ''}${day === today ? ' today' : ''}`}
+              className={`day ${day <= today ? status : 'future'}${day === today ? ' today' : ''}`}
               style={i === 0 ? { gridColumnStart: weekday(first) + 1 } : undefined}
               aria-pressed={day === selected}
               aria-label={`${formatDay(day)} ${day > today ? '' : TEXT[status]}`}
@@ -36,7 +36,7 @@ export function Calendar({ tracker, today, selected, onSelect }: Props) {
           );
         })}
       </div>
-      <div className="legend"><span className="full">Vyplněno</span><span className="partial">Něco chybí</span><span className="empty">Prázdné</span></div>
+      <div className="legend"><span><i className="full" />Vyplněno</span><span><i className="partial" />Něco chybí</span><span className="empty"><i />Prázdné</span></div>
     </section>
   );
 }

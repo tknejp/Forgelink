@@ -13,6 +13,8 @@ interface Person {
   adherence: number;
   /** Days since the hand-filled fields were last filled. */
   silent: number;
+  /** Sleeps badly lately. */
+  tired?: boolean;
   textDates?: boolean;
   /** One long table instead of one per week. */
   single?: boolean;
@@ -24,7 +26,7 @@ const PEOPLE: Person[] = [
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KROKY', 'steps'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['VÝKON', 'performance'], ['REGENERACE', 'recovery'], ['POZNÁMKY', 'notes']],
   },
   {
-    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, textDates: true,
+    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, tired: true, textDates: true,
     headers: [['Poznámka', 'notes'], ['Datum', 'date'], ['Spánek', 'sleep'], ['Regenerace', 'recovery'], ['Hmotnost (kg)', 'weight'], ['Kroky celkem', 'steps'], ['Bílkoviny (g)', 'protein'], ['Tuky (g)', 'fat'], ['Sacharidy (g)', 'carbs'], ['Kalorie', 'kcal'], ['Hlad', 'hunger'], ['Menstruace', 'menstruation']],
   },
   {
@@ -78,6 +80,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
       const F = Math.round(around(fat * p.adherence * weekend, 0.15));
       const pick = (id: FieldId) => {
         const o = FIELDS[id].options!;
+        if (p.tired && id === 'sleep' && day >= today - 4) return o[3];
         return o[Math.min(o.length - 1, Math.floor(rnd() * rnd() * 5))];
       };
       const filled = day <= today - p.silent;

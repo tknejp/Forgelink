@@ -50,6 +50,8 @@ export interface Tracker {
   columns: Column[];
   options: Partial<Record<FieldId, string[] | null>>;
   tables: number;
+  /** Last filled cells of columns still waiting for confirmation, by column. */
+  samples: Record<number, { day: Day; value: Cell }[]>;
 }
 
 export function parseNumber(cell: Cell): number | null {
@@ -212,7 +214,18 @@ export function parseTracker(tab: RawTab, mapping: Mapping = {}): Tracker {
       else if (FIELDS[c.role].options) options[c.role] = FIELDS[c.role].options!;
     }
   }
-  return { tab: tab.name, days, duplicates, columns, options, tables: headers.length };
+  const samples: Tracker['samples'] = {};
+  for (const c of columns.filter((x) => x.suggestion)) {
+    samples[c.col] = [...days.values()]
+      .flatMap((r) => {
+        // Only tables where this column sits in the same place.
+        const own = headers.findLast((h) => h.row < r.row);
+        const value = tab.values[r.row]?.[c.col];
+        return own?.columns.some((o) => o.col === c.col && o.key === c.key) && !isEmpty(value) ? [{ day: r.day, value }] : [];
+      })
+      .sort((a, b) => a.day - b.day).slice(-2);
+  }
+  return { tab: tab.name, days, duplicates, columns, options, samples, tables: headers.length };
 }
 
 /** First data row of the newest table (to read its dropdowns), 0-based. */

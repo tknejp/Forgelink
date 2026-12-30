@@ -17,8 +17,6 @@ export interface Field {
   names: string[];
   /** Used only when the client's sheet has no dropdown on the column. */
   options?: string[];
-  /** Words left out of the option buttons, because the field title says them. */
-  trim?: RegExp;
   /** Plausible range of a number. */
   range?: [number, number];
 }
@@ -31,13 +29,13 @@ export const FIELDS: Record<FieldId, Field> = {
   fat: { label: 'Tuky', unit: 'g', kind: 'number', range: [0, 1500], names: ['TUKY', 'FAT', 'FATS', 'T'] },
   fiber: { label: 'Vláknina', unit: 'g', kind: 'number', range: [0, 300], names: ['VLAKNINA', 'FIBER', 'FIBRE'] },
   steps: { label: 'Kroky', kind: 'number', range: [0, 200000], names: ['KROKY', 'POCET KROKU', 'STEPS'] },
-  hunger: { label: 'Pocit hladu', kind: 'feeling', names: ['POCIT HLADU', 'HLAD', 'HUNGER'], trim: /\s*pocit hladu/i,
+  hunger: { label: 'Pocit hladu', kind: 'feeling', names: ['POCIT HLADU', 'HLAD', 'HUNGER'],
     options: ['Žádný pocit hladu', 'Nízký pocit hladu', 'Průměrný pocit hladu', 'Vysoký pocit hladu', 'Velmi vysoký pocit hladu'] },
   hydration: { label: 'Hydratace', kind: 'feeling', names: ['HYDRATACE', 'PITNY REZIM', 'HYDRATION'],
     options: ['velmi hydratovaný', 'hydratovaný', 'částečně hydratovaný', 'dehydratovaný', 'velmi dehydratovaný'] },
-  sleep: { label: 'Spánek', kind: 'feeling', names: ['SPANEK', 'DELKA SPANKU', 'SLEEP'], trim: /\s*hodin$/i,
+  sleep: { label: 'Spánek', kind: 'feeling', names: ['SPANEK', 'DELKA SPANKU', 'SLEEP'],
     options: ['8+ hodin', '7-8 hodin', '6-7 hodin', '5-6 hodin', '< 5 hodin'] },
-  stress: { label: 'Stres', kind: 'feeling', names: ['STRES', 'STRESS'], trim: /\s*stres$/i,
+  stress: { label: 'Stres', kind: 'feeling', names: ['STRES', 'STRESS'],
     options: ['Žádný stres', 'Nízký stres', 'Průměrný', 'Vysoký stres', 'Velmi vysoký stres'] },
   performance: { label: 'Výkon', kind: 'feeling', names: ['VYKON', 'VYKON NA TRENINKU', 'PERFORMANCE'],
     options: ['Výborný', 'Dobrý', 'Průměrný', 'Podprůměrný', 'Velmi podprůměrný', 'Bez tréninku'] },
@@ -85,3 +83,35 @@ export function suggestRole(header: unknown): FieldId | null {
   }
   return null;
 }
+
+/** How the guided entry asks for a field. */
+export const QUESTIONS: Partial<Record<FieldId, string>> = {
+  sleep: 'Jak dlouho jsi spal/a?',
+  recovery: 'Jaká je tvoje regenerace?',
+  stress: 'Kolik jsi měl/a stresu?',
+  hunger: 'Jaký jsi měl/a hlad?',
+  hydration: 'Jaká je hydratace?',
+  performance: 'Jaký byl tvůj výkon?',
+  training: 'Jaký byl trénink?',
+};
+
+const SCALE = ['#3da873', '#9cc454', '#ebc64c', '#e88d3f', '#c22f52'];
+/** The same shades the coach's sheet gives the hydration options. */
+const HYDRATION = ['#fcffbf', '#f8e585', '#f3d749', '#e2a742', '#d0783b'];
+
+export const isRestDay = (option: string) => normalizeHeader(option) === 'BEZ TRENINKU';
+
+/**
+ * Place of an answer from best (0) to worst (4). Options are listed best first
+ * in the sheets; "Bez tréninku" is not a rating. Null = not a rated option.
+ */
+export function rank(options: string[], value: unknown): number | null {
+  const rated = options.filter((o) => !isRestDay(o));
+  const at = rated.indexOf(String(value ?? ''));
+  return at < 0 ? null : rated.length < 2 ? 0 : Math.round((at / (rated.length - 1)) * 4);
+}
+
+export const rankColor = (id: FieldId, r: number | null) =>
+  r === null ? '#a79c9e' : (id === 'hydration' ? HYDRATION : SCALE)[r];
+/** Readable ink on rankColor. */
+export const rankInk = (id: FieldId, r: number | null) => (r === 4 && id !== 'hydration' ? '#fff' : '#1b1617');
