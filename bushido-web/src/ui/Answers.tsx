@@ -72,7 +72,7 @@ export function Answers({ tracker, day, today, auto }: { tracker: Tracker; day: 
   const texts = (['training', 'menstruation', 'notes'] as const).filter((f) => editable(f) && !checks.includes(f));
   return (
     <section className={`hero ${left ? '' : 'done'}`}>
-      <div className="row"><h2 ref={title} tabIndex={-1}>{asked.length ? (left ? `Vyplněno ${asked.length - left} z ${asked.length}` : 'Vše vyplněno') : 'Poznámky ke dni'}</h2>{status}</div>
+      <div className="row"><h2 ref={title} tabIndex={-1}>{asked.length ? (left ? `Vyplněno ${asked.length - left} z ${asked.length}` : 'Odpovědi hotové') : 'Poznámky ke dni'}</h2>{status}</div>
       {failed}
       {asked.length > 0 && <div className="given">{asked.map((q, i) => {
         const v = shown(q);
