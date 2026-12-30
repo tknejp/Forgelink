@@ -3,10 +3,9 @@ import { type Day, formatDay, mondayOf, toYmd, weekday, weekdayName } from '../c
 import { FIELDS, type FieldId } from '../core/fields';
 import type { Client } from '../core/source';
 import { dayStatus, type DayStatus, missingOf, toFill } from '../core/stats';
-import { Answers } from './Answers';
+import { DayForm } from './DayForm';
 import { DOW } from './format';
 import { Icon } from './Icon';
-import { Numbers } from './Numbers';
 import type { Autosave } from './useAutosave';
 import { useSwipe } from './useSwipe';
 
@@ -51,8 +50,7 @@ export function DayTab({ client, day, today, pick, auto, columns }: Props) {
       </div>
       <div key={day} className={`stack-day ${side}`}>
         {!now && <button className="text back" onClick={() => move(today)}>Zpět na dnešek<Icon name="right" size={16} weight={3} /></button>}
-        {usable && <Numbers tracker={tracker} day={day} today={today} auto={auto} />}
-        {usable && <Answers tracker={tracker} day={day} today={today} auto={auto} />}
+        {usable && <DayForm tracker={tracker} day={day} today={today} auto={auto} />}
         {!usable && <p className="notice bad">{row ? 'Tohle datum je v tabulce víckrát, takže do něj nezapisuji. Nech ho tam jen jednou.' : now ? 'Dnešek v tabulce zatím není. Jakmile kouč přidá další týden, půjde vyplnit.' : 'Tenhle den v tabulce není.'}</p>}
       </div>
       {others.length > 0 && <section className="todo">
