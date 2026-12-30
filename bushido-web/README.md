@@ -19,6 +19,10 @@ Writes send values only, re-read the sheet first, and skip formulas. A date that
 
 `src/ui/style.css` holds both themes as variables; the device decides until the person picks one (`src/ui/theme.ts`). Options are shown exactly as the sheet words them. Their colours (`rank`, `rankColor` in `src/core/fields.ts`) follow the order in the sheet, best first; hydration uses the sheet's own shades.
 
+## Filling in
+
+Questions are answered on the day's page and each answer is written right away, one write at a time (`src/ui/useAutosave.ts`). A failed write keeps the answer and offers a retry.
+
 ## Run
 
 ```bash

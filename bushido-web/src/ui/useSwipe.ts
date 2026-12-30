@@ -12,7 +12,7 @@ export function useSwipe(go: (by: 1 | -1) => void, mouse = false) {
       swiped.current = false;
       // The screen edge belongs to the system's back gesture.
       // Charts and scrolling rows use the same movement for themselves.
-      const own = (e.target as Element).closest('.chart, .chips');
+      const own = (e.target as Element).closest('.chart, .chips, input, textarea');
       from.current = !own && e.isPrimary && (mouse || e.pointerType !== 'mouse') && e.clientX > 20 && e.clientX < innerWidth - 20 ? { x: e.clientX, y: e.clientY } : null;
     },
     onPointerUp: (e: PointerEvent) => {

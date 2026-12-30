@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { type Day, formatDay, mondayOf, toYmd, weekday, weekdayName } from '../core/dates';
 import { FIELDS, type FieldId } from '../core/fields';
 import type { Client } from '../core/source';
-import { dayStatus, type DayStatus, goalState, missingOf, questionsOf, toFill } from '../core/stats';
-import { hasValue, parseNumber, type Tracker } from '../core/tracker';
-import { answers, DOW, goalText, num } from './format';
-import { Chevrons, Icon } from './Icon';
+import { dayStatus, type DayStatus, goalState, missingOf, toFill } from '../core/stats';
+import { parseNumber } from '../core/tracker';
+import type { Save } from './App';
+import { Answers } from './Answers';
+import { DOW, goalText, num } from './format';
+import { Icon } from './Icon';
+import { Numbers } from './Numbers';
+import type { Autosave } from './useAutosave';
 import { useSwipe } from './useSwipe';
 
-interface Props { client: Client; day: Day; today: Day; pick: (d: Day) => void; go: (what: 'flow' | 'numbers', day: Day) => void; columns: () => void }
+interface Props { client: Client; day: Day; today: Day; pick: (d: Day) => void; auto: Autosave; save: Save; columns: () => void }
 
 const STATUS: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', few: 'většina chybí', empty: 'prázdné', none: 'není v tabulce' };
-const AT = ['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'];
 
-export function DayTab({ client, day, today, pick, go, columns }: Props) {
+export function DayTab({ client, day, today, pick, auto, save, columns }: Props) {
   const { tracker } = client;
   const [first] = useState(() => Math.min(today, ...tracker.days.keys()));
   const [side, setSide] = useState('');
@@ -29,8 +32,6 @@ export function DayTab({ client, day, today, pick, go, columns }: Props) {
 
   const row = tracker.days.get(day);
   const usable = !!row && !tracker.duplicates.has(day);
-  const asked = questionsOf(tracker, day);
-  const left = asked.filter((id) => !hasValue(row, id)).length;
   const others = toFill(tracker, today).filter((d) => d.day !== day);
   const now = day === today;
 
@@ -52,19 +53,9 @@ export function DayTab({ client, day, today, pick, go, columns }: Props) {
       </div>
       <div key={day} className={`stack-day ${side}`}>
         {!now && <button className="text back" onClick={() => move(today)}>Zpět na dnešek<Icon name="right" size={16} weight={3} /></button>}
-        {usable && asked.length > 0 && (left ? (
-          <section className="hero">
-            <div className="row"><div><h2>{now ? 'Jak ti dnes bylo?' : `Jak ti bylo ${AT[weekday(day)]}?`}</h2><p>{left === asked.length ? `${answers(left)}, asi 20 vteřin` : `Zbývá ${answers(left)}`}</p></div><Chevrons size={32} /></div>
-            <button onClick={() => go('flow', day)}>{left < asked.length ? 'Doplnit' : now ? 'Vyplnit dnešek' : 'Vyplnit den'} <Icon name="right" size={20} weight={3} /></button>
-          </section>
-        ) : (
-          <section className="hero done">
-            <div className="row"><h2>Odpovědi máš hotové</h2><Icon name="check" size={32} weight={3} /></div>
-            <button onClick={() => go('flow', day)}>Upravit</button>
-          </section>
-        ))}
+        {usable && <Answers tracker={tracker} day={day} today={today} auto={auto} />}
         {!usable && <p className="notice bad">{row ? 'Tohle datum je v tabulce víckrát, takže do něj nezapisuji. Nech ho tam jen jednou.' : now ? 'Dnešek v tabulce zatím není. Jakmile kouč přidá další týden, půjde vyplnit.' : 'Tenhle den v tabulce není.'}</p>}
-        {usable && <Figures tracker={tracker} day={day} today={today} edit={() => go('numbers', day)} />}
+        {usable && <Figures client={client} day={day} today={today} save={save} />}
       </div>
       {others.length > 0 && <section className="todo">
         <h2><Icon name="bell" />Ještě chybí</h2>
@@ -84,7 +75,10 @@ function list(ids: FieldId[]) {
 }
 
 /** The numbers of a day; Forgelink usually fills these in. */
-function Figures({ tracker, day, today, edit }: { tracker: Tracker; day: Day; today: Day; edit: () => void }) {
+function Figures({ client, day, today, save }: { client: Client; day: Day; today: Day; save: Save }) {
+  const { tracker } = client;
+  const [editing, setEditing] = useState(false);
+  const edit = () => setEditing(true);
   const row = tracker.days.get(day)!;
   const value = (id: FieldId) => parseNumber(row.cells[id]?.value);
   const big = (['weight', 'kcal', 'steps'] as const).filter((id) => row.cells[id]);
@@ -96,6 +90,7 @@ function Figures({ tracker, day, today, edit }: { tracker: Tracker; day: Day; to
     const s = row.mislabeled ? null : goalState(id, value(id), row.goals[id]);
     return s === 'ok' ? 'ok' : s === 'high' || (s === 'low' && day < today) ? 'off' : '';
   };
+  if (editing) return <Numbers client={client} day={day} save={save} close={() => setEditing(false)} />;
   return (
     <section className="plate">
       <div className="row"><h2>Čísla dne</h2><button className="text" onClick={edit}><Icon name="edit" size={16} />Upravit</button></div>

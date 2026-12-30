@@ -7,9 +7,8 @@ import type { Remap, Save } from './App';
 import { Calendar } from './Calendar';
 import { Columns, needsAttention } from './Columns';
 import { DayTab } from './DayTab';
-import { type Draft, Flow } from './Flow';
 import { Icon } from './Icon';
-import { Numbers } from './Numbers';
+import { useAutosave } from './useAutosave';
 import { WeekTab } from './WeekTab';
 
 interface Props { client: Client; today: Day; save: Save; remap: Remap }
@@ -19,33 +18,26 @@ const TABS: [Tab, string][] = [['day', 'Den'], ['calendar', 'Kalendář'], ['wee
 export function ClientHome({ client, today, save, remap }: Props) {
   const [tab, setTab] = useState<Tab>('day');
   const [picked, setPicked] = useState(today);
-  const [open, setOpen] = useState<{ what: 'flow' | 'numbers'; day: Day } | { what: 'columns' } | null>(null);
-  // Unsaved answers survive leaving the questions.
-  const [drafts, setDrafts] = useState<Record<Day, Draft>>({});
+  const [columns, setColumns] = useState(false);
+  const auto = useAutosave(client, save);
   const { tracker } = client;
 
   if (!tracker.days.size) {
     return <main className="phone"><p className="notice bad">V tabulce „{client.name}“ jsem nenašel žádnou část s datem a denními hodnotami. Zkontroluj, že je to správný soubor.</p></main>;
   }
-  const close = () => { setOpen(null); scrollTo(0, 0); };
-  if (open?.what === 'columns') return <Columns client={client} remap={remap} close={close} />;
-  if (open) {
-    const props = { client, day: open.day, save, close };
-    return open.what === 'numbers' ? <Numbers {...props} />
-      : <Flow {...props} today={today} draft={drafts[open.day] ?? {}} setDraft={(d) => setDrafts((all) => ({ ...all, [open.day]: d }))} />;
-  }
+  const showColumns = (on: boolean) => { setColumns(on); scrollTo(0, 0); };
+  if (columns) return <Columns client={client} remap={remap} close={() => showColumns(false)} />;
 
-  const go = (what: 'flow' | 'numbers', day: Day) => { setOpen({ what, day }); scrollTo(0, 0); };
   const waiting = toFill(tracker, today).length + (questionsOf(tracker, today).some((id) => !hasValue(tracker.days.get(today), id)) ? 1 : 0);
   const pending = needsAttention(tracker.columns);
   return (
     <main className="phone tabbed">
       {pending > 0 && (
-        <button className="notice ask" onClick={() => setOpen({ what: 'columns' })}>
+        <button className="notice ask" onClick={() => showColumns(true)}>
           <b>{pending === 1 ? 'Jeden sloupec tabulky potřebuje potvrdit' : `Sloupce tabulky k potvrzení: ${pending}`}</b><Icon name="right" size={18} weight={3} />
         </button>
       )}
-      {tab === 'day' && <DayTab client={client} day={picked} today={today} pick={setPicked} go={go} columns={() => { setOpen({ what: 'columns' }); scrollTo(0, 0); }} />}
+      {tab === 'day' && <DayTab client={client} day={picked} today={today} pick={setPicked} auto={auto} save={save} columns={() => showColumns(true)} />}
       {tab === 'calendar' && <Calendar tracker={tracker} today={today} selected={picked} onSelect={(d) => { setPicked(d); setTab('day'); scrollTo(0, 0); }} />}
       {tab === 'week' && <WeekTab tracker={tracker} today={today} />}
       <nav className="tabs" aria-label="Hlavní">

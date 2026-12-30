@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { type Day, formatDay } from '../core/dates';
+import type { Day } from '../core/dates';
 import { FIELDS, type FieldId } from '../core/fields';
 import type { Client } from '../core/source';
 import { type Cell, NUTRITION, parseNumber, type Patch, planDay } from '../core/tracker';
 import type { Save } from './App';
 import { num } from './format';
-import { Icon } from './Icon';
 
 const NUMBERS: FieldId[] = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps'];
 const asText = (v: Cell) => {
@@ -35,11 +34,9 @@ export function Numbers({ client, day, save, close }: { client: Client; day: Day
     try { await save(client.source.id, (t) => planDay(t, day, patch)); close(); } catch (e) { setProblem((e as Error).message); setBusy(false); }
   };
   return (
-    <main className="phone flow">
-      <header className="flowhead"><button className="square" aria-label="Zavřít" onClick={close}><Icon name="close" /></button></header>
-      <h1>Čísla dne</h1>
-      <p className="muted">{formatDay(day, true)}. Co plní Forgelink, může při další synchronizaci přepsat.</p>
-      <div className="paper-card inputs">
+    <section className="paper-card">
+      <div><h2>Čísla dne</h2><p>Co plní Forgelink, může při další synchronizaci přepsat.</p></div>
+      <div className="inputs">
         {ids.map((id) => {
           const f = FIELDS[id], locked = row.cells[id]!.formula || (row.mislabeled && NUTRITION.includes(id));
           return <label key={id}><span>{f.label}{bad.includes(id) && <em>Zadej {num(id, f.range![0])} až {num(id, f.range![1])}</em>}</span>
@@ -48,7 +45,7 @@ export function Numbers({ client, day, save, close }: { client: Client; day: Day
         })}
       </div>
       {problem && <p className="notice bad" role="alert">{problem}</p>}
-      <div className="under"><button className="primary" disabled={busy || bad.length > 0 || !Object.keys(patch).length} onClick={submit}>{busy ? 'Ukládám…' : 'Uložit čísla'}</button></div>
-    </main>
+      <div className="row"><button className="outline" onClick={close}>Zrušit</button><button className="primary" disabled={busy || bad.length > 0 || !Object.keys(patch).length} onClick={submit}>{busy ? 'Ukládám…' : 'Uložit'}</button></div>
+    </section>
   );
 }

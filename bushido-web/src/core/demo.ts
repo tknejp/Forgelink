@@ -127,6 +127,7 @@ class DemoSheet implements SheetSource {
     return { title: this.person.name, tab: structuredClone(this.tab) };
   }
   async write(_tab: string, writes: CellWrite[]) {
+    await new Promise((r) => setTimeout(r, 250)); // about as slow as the real thing, so the demo shows saving
     for (const { ref, value } of writes) {
       for (const grid of [this.tab.values, this.tab.formulas]) (grid[ref.row] ??= [])[ref.col] = value;
     }
