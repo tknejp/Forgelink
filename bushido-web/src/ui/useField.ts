@@ -29,6 +29,8 @@ export function useField(commit: (text: string) => void, pause?: number) {
     /** Show this text for editing without counting it as a change. */
     open: (t: string) => setText(t),
     type: (t: string) => { waiting.current = t; setText(t); },
+    /** Forget what was typed. */
+    cancel: () => { waiting.current = null; setText(null); },
     leave: () => { flush(); setText(null); },
   };
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Day } from '../core/dates';
 import { FIELDS, type FieldId } from '../core/fields';
@@ -10,77 +10,92 @@ import { SaveProblem, SaveState } from './SaveState';
 import type { Autosave } from './useAutosave';
 import { useField } from './useField';
 
-/** Body and movement on top, food below: calories in the ring, what they are made of beside it. */
-const STATS: FieldId[] = ['weight', 'steps'];
-const PARTS: FieldId[] = ['protein', 'carbs', 'fat', 'fiber'];
-const NUMBERS: FieldId[] = [...STATS, 'kcal', ...PARTS];
+/** One column in a fixed order, so the hand learns it. */
+const NUMBERS: FieldId[] = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps'];
+
 const asText = (v: Cell) => {
   const n = parseNumber(v);
   return n === null ? String(v ?? '') : String(Math.round(n * 10) / 10).replace('.', ',');
 };
 
-/** The day's numbers, open for typing. What Forgelink fills in shows up here too. */
+/** The day's numbers as a form: made for typing them in one after another. */
 export function Numbers({ tracker, day, today, auto }: { tracker: Tracker; day: Day; today: Day; auto: Autosave }) {
   const row = tracker.days.get(day)!;
   const ids = NUMBERS.filter((id) => row.cells[id]);
   if (!ids.length) return null;
   const missing = day < today ? missingOf(tracker, day) : [];
-  const field = (id: FieldId, shape: Shape) => {
-    const own = auto.draft(day)[id];
-    const value = own === undefined ? row.cells[id]!.value : own;
-    const v = parseNumber(value), goal = row.goals[id];
-    const s = row.mislabeled ? null : goalState(id, v, goal);
-    // Too little is a miss only once the day is over.
-    const tone = s === 'ok' ? 'ok' : s === 'high' || (s === 'low' && day < today) ? 'off' : '';
-    return <NumberField key={id} id={id} shape={shape} value={value} tone={tone} goal={goalText(id, goal)} share={v === null || !goal ? 0 : v / goal.min}
-      missing={missing.includes(id) && v === null} locked={row.cells[id]!.formula || (!!row.mislabeled && NUTRITION.includes(id))} commit={(x) => auto.set(day, id, x)} />;
-  };
+  const valueOf = (id: FieldId): Cell => { const own = auto.draft(day)[id]; return own === undefined ? row.cells[id]?.value ?? null : own; };
+  const locked = (id: FieldId) => row.cells[id]!.formula || (!!row.mislabeled && NUTRITION.includes(id));
+
+  const [p, c, f] = (['protein', 'carbs', 'fat'] as const).map((id) => parseNumber(valueOf(id)));
+  const sum = p !== null && c !== null && f !== null ? Math.round(p * 4 + c * 4 + f * 9) : null;
+
+  let last: number | null = null, d = day;
+  while (last === null && --d >= day - 14) last = tracker.duplicates.has(d) ? null : parseNumber(tracker.days.get(d)?.cells.weight?.value);
+
   return (
     <section className="plate numbers">
       <div className="row"><h2>Čísla dne</h2><SaveState state={auto.state(day, ids)} /></div>
       {row.mislabeled && <p className="notice bad">Kalorie a makra nesedí k názvům sloupců, nejspíš jsou v tabulce prohozené. Do průměrů je nepočítám a nejdou odsud upravit.</p>}
       <SaveProblem auto={auto} day={day} ids={ids} />
-      {ids.some((id) => STATS.includes(id)) && <div className="stats">{ids.filter((id) => STATS.includes(id)).map((id) => field(id, 'stat'))}</div>}
-      {ids.some((id) => !STATS.includes(id)) && <div className="food">
-        {ids.includes('kcal') && field('kcal', 'ring')}
-        {ids.some((id) => PARTS.includes(id)) && <div className="parts">{ids.filter((id) => PARTS.includes(id)).map((id) => field(id, 'part'))}</div>}
-      </div>}
+      <div className="form">
+        {ids.map((id) => {
+          const value = valueOf(id), v = parseNumber(value), goal = row.goals[id];
+          const s = row.mislabeled ? null : goalState(id, v, goal);
+          return <NumberRow key={id} id={id} value={value} met={s === 'ok'} missing={missing.includes(id) && v === null} locked={locked(id)}
+            note={goal && goalText(id, goal) ? `cíl ${goalText(id, goal)}` : id === 'weight' && last !== null ? `${d < day - 1 ? 'dříve' : day === today ? 'včera' : 'předtím'} ${num(id, last)}` : null}
+            from={id === 'weight' ? v ?? last : null}
+            offer={id === 'kcal' && v === null && sum ? sum : null} commit={(x) => auto.set(day, id, x)} />;
+        })}
+      </div>
     </section>
   );
 }
 
-type Shape = 'stat' | 'ring' | 'part';
-interface FieldProps { id: FieldId; shape: Shape; value: Cell; tone: string; goal: string | null; share: number; missing: boolean; locked: boolean; commit: (v: number | '') => void }
+/** Enter and the arrows walk through the fields as in a spreadsheet. */
+function walk(from: HTMLInputElement, by: 1 | -1) {
+  const all = [...from.closest('.form')!.querySelectorAll('input')].filter((x) => !x.readOnly);
+  const to = all[all.indexOf(from) + by];
+  if (to) to.focus(); else if (by > 0) from.blur();
+}
 
-function NumberField({ id, shape, value, tone, goal, share, missing, locked, commit }: FieldProps) {
+interface RowProps { id: FieldId; value: Cell; met: boolean; missing: boolean; locked: boolean; note: string | null; from: number | null; offer: number | null; commit: (v: number | '') => void }
+
+function NumberRow({ id, value, met, missing, locked, note, from, offer, commit }: RowProps) {
   const f = FIELDS[id], [lo, hi] = f.range!;
   const [wrong, setWrong] = useState<string | null>(null);
+  const fits = (t: string) => { const n = parseNumber(t.trim()); return !t.trim() || (n !== null && n >= lo && n <= hi); };
   const field = useField((t) => {
-    const n = parseNumber(t.trim());
-    if (t.trim() && (n === null || n < lo || n > hi)) { setWrong(t); return; }
+    if (!fits(t)) { setWrong(t); return; }
     setWrong(null);
-    if (t.trim() !== asText(value)) commit(t.trim() ? n! : '');
+    if (t.trim() !== asText(value)) commit(t.trim() ? parseNumber(t.trim())! : '');
   });
   // The click that opened the field puts the caret down after focus, so it selects once more.
   const fresh = useRef(false);
   const v = parseNumber(value);
-  const hint = `Zadej ${lo} až ${hi}`;
-  const filled = Math.min(1, share);
-  const unit = shape === 'part' ? ' g' : '';
+
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    const by = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (e.key === 'Escape') { const el = e.currentTarget; setWrong(null); flushSync(field.cancel); el.blur(); }
+    if (!by) return;
+    e.preventDefault();
+    if (field.text !== null && !fits(field.text)) setWrong(field.text); else walk(e.currentTarget, by);
+  };
+  const step = (by: number) => { setWrong(null); commit(Math.min(hi, Math.max(lo, Math.round((from! + by) * 10) / 10))); };
+
   return (
-    <label data-field={id} className={`num ${shape} ${tone}${missing ? ' gap' : ''}${wrong !== null ? ' wrong' : ''}`}>
-      {shape === 'ring' && <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" />{filled > 0 && <circle className="fill" cx="60" cy="60" r="54" pathLength="100" strokeDasharray={`${filled * 100} 100`} />}</svg>}
-      <span className="name">{f.label}{tone === 'ok' && shape === 'stat' && <Icon name="check" size={14} weight={4} />}</span>
-      <span className="value"><input inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder={id === 'weight' ? (missing ? 'Doplnit' : 'Zapsat') : '0'} readOnly={locked} aria-invalid={wrong !== null}
-        aria-label={`${f.label}${f.unit ? `, ${f.unit}` : ''}${goal ? `, cíl ${goal}` : ''}${missing ? ', chybí' : tone === 'ok' ? ', v cíli' : tone === 'off' ? ', mimo cíl' : ''}`}
+    <div className={`entry${missing ? ' gap' : ''}${wrong !== null ? ' wrong' : ''}`} data-field={id}>
+      <label htmlFor={`n-${id}`}><b>{f.label}</b>{note && <small>{met && <Icon name="check" size={13} weight={4} />}{note}</small>}</label>
+      {from !== null && !locked && <button className="step" tabIndex={-1} aria-label={`${f.label} o 0,1 méně`} onClick={() => step(-0.1)}>−</button>}
+      {from !== null && !locked && <button className="step" tabIndex={-1} aria-label={`${f.label} o 0,1 více`} onClick={() => step(0.1)}>+</button>}
+      <span className="box"><input id={`n-${id}`} inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder={missing ? 'chybí' : ''} readOnly={locked} aria-invalid={wrong !== null}
         value={field.text ?? wrong ?? (v === null ? String(value ?? '') : num(id, v))}
         onFocus={(e) => { if (locked) return; fresh.current = true; flushSync(() => field.open(wrong ?? asText(value))); e.target.select(); }}
         onClick={(e) => { if (fresh.current) e.currentTarget.select(); fresh.current = false; }}
-        onChange={(e) => { fresh.current = false; setWrong(null); field.type(e.target.value); }} onBlur={field.leave}
-        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-        <small>{goal ? `${shape === 'ring' ? 'z' : '/'} ${goal}${unit}` : f.unit}</small></span>
-      {wrong !== null && <em role="alert">{hint}</em>}
-      {goal && shape !== 'ring' && <span className={`bar ${tone}`} aria-hidden="true"><span style={{ width: `${filled * 100}%` }} /></span>}
-    </label>
+        onChange={(e) => { fresh.current = false; setWrong(null); field.type(e.target.value); }} onBlur={field.leave} onKeyDown={keys} />
+        <label htmlFor={`n-${id}`}>{f.unit}</label></span>
+      {wrong !== null && <em role="alert">Zadej číslo od {lo} do {hi.toLocaleString('cs-CZ')}</em>}
+      {offer !== null && !locked && <button className="offer" tabIndex={-1} onClick={() => commit(offer)}>Podle maker {num(id, offer)}, doplnit</button>}
+    </div>
   );
 }
