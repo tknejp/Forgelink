@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Day } from '../core/dates';
 import { FIELD_IDS, type FieldId } from '../core/fields';
+import { SignedOut, signIn } from '../core/google';
 import type { Client } from '../core/source';
+import { dropDrafts, parkDrafts, takeDrafts } from '../core/store';
 import { type DayRow, parseNumber, type Patch, planDay } from '../core/tracker';
 import type { Save } from './App';
 
@@ -27,10 +29,10 @@ const about = (s: Sent | null, day: Day, ids: FieldId[]) => s?.day === day && s.
  * Lives above the days, so moving to another day never drops an answer.
  */
 export function useAutosave(client: Client, save: Save) {
-  const [drafts, setDrafts] = useState<Record<Day, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<Day, Draft>>(() => takeDrafts<Record<Day, Draft>>(client.source.id) ?? {});
   const [busy, setBusy] = useState<Sent | null>(null);
   const [saved, setSaved] = useState<Sent | null>(null);
-  const [problem, setProblem] = useState<Sent & { text: string } | null>(null);
+  const [problem, setProblem] = useState<Sent & { text: string; signIn?: () => void } | null>(null);
 
   const waiting = Object.keys(drafts).map(Number).find((d) => Object.keys(patchOf(client.tracker.days.get(d), drafts[d])).length > 0);
   const pending = waiting !== undefined;
@@ -56,15 +58,27 @@ export function useAutosave(client: Client, save: Save) {
       // Keep only what was changed again meanwhile.
       setDrafts((all) => ({ ...all, [waiting]: Object.fromEntries(Object.entries(all[waiting] ?? {}).filter(([f, v]) => sent[f as FieldId] !== v)) }));
       setSaved(what);
-    }, (e: Error) => setProblem({ ...what, text: e.message })).finally(() => setBusy(null));
+    }, (e: Error) => setProblem({ ...what, text: e.message, signIn: e instanceof SignedOut ? signIn : undefined })).finally(() => setBusy(null));
   }, [drafts, busy, problem, waiting, client]);
 
+  // Signing in again leaves the page: the answers wait in this tab and go out afterwards.
+  const parked = !!problem?.signIn;
   useEffect(() => {
-    if (!pending) return;
+    if (parked) parkDrafts(client.source.id, drafts);
+    else if (!pending) dropDrafts();
+  }, [parked, pending, drafts]);
+  useEffect(() => {
+    const again = () => setProblem((p) => (p?.signIn ? p : null));
+    addEventListener('online', again);
+    return () => removeEventListener('online', again);
+  }, []);
+
+  useEffect(() => {
+    if (!pending || parked) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
-  }, [pending]);
+  }, [pending, parked]);
 
   return {
     draft: (day: Day): Draft => drafts[day] ?? {},

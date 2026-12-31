@@ -32,11 +32,15 @@ export interface Column {
 export interface Goal { ref: CellRef; raw: Cell; min: number; max: number; formula: boolean }
 export type Goals = Partial<Record<FieldId, Goal>>;
 
+/** A goal in words ("Pravidelně pít"), written beside the word CÍLE above a table. */
+export interface TextGoal { ref: CellRef; value: string }
+
 export interface DayRow {
   day: Day;
   row: number;
   cells: Partial<Record<FieldId, { ref: CellRef; value: Cell; formula: boolean }>>;
   goals: Goals;
+  texts: TextGoal[];
   /** Calories and macros in this table don't add up: its headers are likely wrong. */
   mislabeled: boolean;
 }
@@ -73,8 +77,8 @@ export function parseGoal(cell: Cell): [number, number] | null {
   return [nums[0], nums[1] ?? nums[0]];
 }
 
-const isEmpty = (c: Cell) => c === null || c === undefined || c === '';
-const isFormula = (c: Cell) => typeof c === 'string' && c.startsWith('=');
+export const isEmpty = (c: Cell) => c === null || c === undefined || c === '';
+export const isFormula = (c: Cell) => typeof c === 'string' && c.startsWith('=');
 
 function readColumns(cells: { col: number; header: string }[], mapping: Mapping): Column[] {
   const columns = cells.map(({ col, header }): Column => {
@@ -98,13 +102,13 @@ function readColumns(cells: { col: number; header: string }[], mapping: Mapping)
   return columns;
 }
 
-interface Header { row: number; dateCol: number; columns: Column[] }
+export interface Header { row: number; dateCol: number; columns: Column[] }
 
 /**
  * Header rows of day tables: a date header plus at least two known fields.
  * Two tables next to each other are split at their date columns.
  */
-function findHeaders(values: Grid, mapping: Mapping): Header[] {
+export function findHeaders(values: Grid, mapping: Mapping): Header[] {
   const found: Header[] = [];
   values.forEach((cells, row) => {
     const named = cells.flatMap((c, col) =>
@@ -128,7 +132,7 @@ function findHeaders(values: Grid, mapping: Mapping): Header[] {
 const GOAL_FIELDS: FieldId[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'weight'];
 
 /** Goals written above a table: a row of field names with the values under it. */
-function findGoals(tab: RawTab, fromRow: number, toRow: number): Goals {
+export function findGoals(tab: RawTab, fromRow: number, toRow: number): Goals {
   for (let r = toRow - 1; r >= fromRow; r--) {
     const labels = (tab.values[r] ?? []).flatMap((c, col) => {
       const role = exactRole(c);
@@ -152,6 +156,21 @@ function findGoals(tab: RawTab, fromRow: number, toRow: number): Goals {
     return goals;
   }
   return {};
+}
+
+export function findTexts(tab: RawTab, fromRow: number, toRow: number): TextGoal[] {
+  for (let row = fromRow; row < toRow; row++) {
+    const at = (tab.values[row] ?? []).findIndex((c) => normalizeHeader(c) === 'CILE');
+    if (at < 0) continue;
+    const found: TextGoal[] = [];
+    for (let r = row; r < toRow; r++) {
+      const v = tab.values[r]?.[at + 1];
+      if (typeof v !== 'string' || !v.trim() || exactRole(v) || isFormula(tab.formulas[r]?.[at + 1])) break;
+      found.push({ ref: { row: r, col: at + 1 }, value: v });
+    }
+    return found;
+  }
+  return [];
 }
 
 export const NUTRITION: FieldId[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
@@ -180,7 +199,8 @@ export function parseTracker(tab: RawTab, mapping: Mapping = {}): Tracker {
     const below = headers.filter((o) => o.row > h.row).map((o) => o.row);
     const end = below.length ? Math.min(...below) : tab.values.length;
     const above = headers.filter((o) => o.row < h.row).map((o) => o.row);
-    const goals = findGoals(tab, above.length ? Math.max(...above) + 1 : 0, h.row);
+    const start = above.length ? Math.max(...above) + 1 : 0;
+    const goals = findGoals(tab, start, h.row), texts = findTexts(tab, start, h.row);
 
     const own: DayRow[] = [];
     for (let row = h.row + 1; row < end; row++) {
@@ -196,7 +216,7 @@ export function parseTracker(tab: RawTab, mapping: Mapping = {}): Tracker {
           formula: isFormula(tab.formulas[row]?.[c.col]),
         };
       }
-      const entry: DayRow = { day, row, cells, goals, mislabeled: false };
+      const entry: DayRow = { day, row, cells, goals, texts, mislabeled: false };
       own.push(entry);
       days.set(day, entry);
       if (!newest || day > newest.day) newest = { header: h, day };
@@ -264,15 +284,25 @@ export function planDay(t: Tracker, day: Day, patch: Patch): WritePlan {
   return plan;
 }
 
-export function planGoals(t: Tracker, monday: Day, patch: Patch): WritePlan {
-  const row = weekRows(t, monday)[0];
-  if (!row) throw new SheetProblem('Tenhle týden v tabulce zatím není.');
+/** New goals into cells that hold goals now; a goal the sheet computes stays a formula. */
+export function planGoalCells(goals: Goals, patch: Patch): WritePlan {
   const plan: WritePlan = { writes: [], skippedFormula: [] };
   for (const [id, value] of Object.entries(patch) as [FieldId, string | number | boolean][]) {
-    const goal = row.goals[id];
+    const goal = goals[id];
     if (!goal) throw new SheetProblem(`V tabulce chybí cíl „${FIELDS[id].label}“.`);
     if (goal.formula) plan.skippedFormula.push(id);
     else if (goal.raw !== value) plan.writes.push({ ref: goal.ref, value });
+  }
+  return plan;
+}
+
+export function planGoals(t: Tracker, monday: Day, patch: Patch, texts: Record<number, string> = {}): WritePlan {
+  const row = weekRows(t, monday)[0];
+  if (!row) throw new SheetProblem('Tenhle týden v tabulce zatím není.');
+  const plan = planGoalCells(row.goals, patch);
+  for (const [i, value] of Object.entries(texts)) {
+    const goal = row.texts[Number(i)];
+    if (goal && goal.value !== value) plan.writes.push({ ref: goal.ref, value });
   }
   return plan;
 }

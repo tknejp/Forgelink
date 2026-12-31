@@ -3,6 +3,7 @@ import { FIELDS, type FieldId } from './fields';
 import type { Review } from './review';
 import type { SheetSource } from './source';
 import type { Cell, CellWrite, Grid, RawTab } from './tracker';
+import { shiftFormula, type WeekPlan } from './week';
 
 /** Made-up clients. Each sheet is laid out differently on purpose. */
 interface Person {
@@ -23,6 +24,9 @@ interface Person {
   check?: { due: number; ago: number };
   /** One long table instead of one per week. */
   single?: boolean;
+  /** Next week is already in the sheet. */
+  ahead?: boolean;
+  note?: { ago: number; text: string };
 }
 
 const PEOPLE: Person[] = [
@@ -31,11 +35,11 @@ const PEOPLE: Person[] = [
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['KCAL', 'kcal'], ['BÍLKOVINY', 'protein'], ['SACHARIDY', 'carbs'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KROKY', 'steps'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['SPÁNEK', 'sleep'], ['STRES', 'stress'], ['VÝKON', 'performance'], ['REGENERACE', 'recovery'], ['POZNÁMKY', 'notes']],
   },
   {
-    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, tired: true, textDates: true, check: { due: 0, ago: 7 },
+    name: 'Eva Příkladná', start: 63.8, trend: -0.2, goal: [120, 210, 60], adherence: 0.97, silent: 1, tired: true, textDates: true, ahead: true, note: { ago: 1, text: 'Špatně se mi teď usíná, v práci uzávěrka.' }, check: { due: 0, ago: 7 },
     headers: [['Poznámka', 'notes'], ['Datum', 'date'], ['Spánek', 'sleep'], ['Regenerace', 'recovery'], ['Hmotnost (kg)', 'weight'], ['Kroky celkem', 'steps'], ['Bílkoviny (g)', 'protein'], ['Tuky (g)', 'fat'], ['Sacharidy (g)', 'carbs'], ['Kalorie', 'kcal'], ['Hlad', 'hunger'], ['Menstruace', 'menstruation']],
   },
   {
-    name: 'Petr Vzorový', start: 104.9, trend: 0.45, goal: [220, 380, 95], adherence: 1.16, silent: 6, check: { due: -2, ago: 9 },
+    name: 'Petr Vzorový', start: 104.9, trend: 0.45, goal: [220, 380, 95], adherence: 1.16, silent: 6, note: { ago: 6, text: 'Přes svátky jsem jedl u rodiny, moc jsem nevážil.' }, check: { due: -2, ago: 9 },
     headers: [['DATUM', 'date'], ['VÁHA', 'weight'], ['SACHARIDY', 'carbs'], ['BÍLKOVINY', 'protein'], ['TUKY', 'fat'], ['VLÁKNINA', 'fiber'], ['KCAL', 'kcal'], ['POCIT HLADU', 'hunger'], ['HYDRATACE', 'hydration'], ['STRES', 'stress'], ['KROKY', 'steps'], ['POZNÁMKY', 'notes']],
   },
   {
@@ -62,7 +66,7 @@ function random(seed: number) {
   };
 }
 
-const WEEKS = 9; // finished + current; one empty week follows
+const WEEKS = 9; // finished + current
 
 function buildTab(p: Person, seed: number, today: Day): RawTab {
   const rnd = random(seed);
@@ -74,7 +78,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
   const kcal = protein * 4 + carbs * 4 + fat * 9;
   const first = mondayOf(today) - (WEEKS - 1) * 7;
 
-  for (let w = 0; w <= WEEKS; w++) {
+  for (let w = 0; w < WEEKS + (p.ahead || p.single ? 1 : 0); w++) {
     if (!p.single || w === 0) {
       push([`Týden ${w + 1}`]);
       push(['CÍLE:', 'Pravidelně pít', '', '', '', '', `WEEK ${w + 1}`, 'KCAL', 'BÍLKOVINY', 'SACHARIDY', 'TUKY', 'VLÁKNINA', 'KROKY']);
@@ -112,7 +116,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
           case 'fat': return F;
           case 'fiber': return Math.round(around(29, 0.3));
           case 'steps': return Math.round(around(8900, 0.35));
-          case 'notes': return null;
+          case 'notes': return p.note?.ago === ago ? p.note.text : null;
           default: return filled ? pick(id) : null;
         }
       }));
@@ -129,6 +133,7 @@ function buildTab(p: Person, seed: number, today: Day): RawTab {
 
 class DemoSheet implements SheetSource {
   readonly id: string;
+  readonly url = null;
   private tab: RawTab;
   constructor(private person: Person, seed: number, today: Day) {
     this.id = `demo-${seed}`;
@@ -142,13 +147,28 @@ class DemoSheet implements SheetSource {
     for (const { ref, value } of writes) {
       for (const grid of [this.tab.values, this.tab.formulas]) (grid[ref.row] ??= [])[ref.col] = value;
     }
-    // The one formula the demo sheets have: goal kcal from the macros.
-    this.tab.formulas.forEach((row, r) => row.forEach((c, col) => {
+    this.compute();
+  }
+  // The one formula the demo sheets have: goal kcal from the macros.
+  private compute() {
+    this.tab.formulas.forEach((row, r) => row?.forEach((c, col) => {
       if (typeof c === 'string' && c.startsWith('=')) {
         const [p, s, t] = [1, 2, 3].map((o) => Number(this.tab.values[r][col + o]));
         this.tab.values[r][col] = p * 4 + s * 4 + t * 9;
       }
     }));
+  }
+  async addWeek(name: string, plan: WeekPlan) {
+    for (let i = 0; i <= plan.from.end - plan.from.top; i++) {
+      const from = plan.from.top + i, to = plan.to + i;
+      this.tab.values[to] = [...(this.tab.values[from] ?? [])];
+      this.tab.formulas[to] = (this.tab.formulas[from] ?? []).map((c) => shiftFormula(c, to - from));
+    }
+    for (const grid of [this.tab.values, this.tab.formulas]) for (let r = 0; r < plan.to; r++) grid[r] ??= [];
+    await this.write(name, plan.writes);
+  }
+  async removeWeek(_tab: string, plan: WeekPlan) {
+    for (const grid of [this.tab.values, this.tab.formulas]) grid.splice(plan.to, plan.from.end - plan.from.top + 1);
   }
 }
 

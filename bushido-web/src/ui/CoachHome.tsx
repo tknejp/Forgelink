@@ -1,107 +1,138 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { type Day, formatDay, mondayOf, weekday, weekdayName } from '../core/dates';
-import { byTurn, checked, dueOf, planReview, type Review } from '../core/review';
+import { byTurn, dueOf, type Review } from '../core/review';
 import type { Client } from '../core/source';
-import { dayStatus, type DayStatus, type Overview, overview } from '../core/stats';
-import type { Remap, Save } from './App';
-import { ClientDetail } from './ClientDetail';
-import { days, DOW, percent, signed, withUnit } from './format';
+import { dayStatus, type Overview, overview } from '../core/stats';
+import type { Remap, Save, Weeks } from './App';
+import { ClientPage } from './ClientPage';
+import { STATUS } from './DayTab';
+import { days, DOW, fullDay, num, percent, signed, upper, withUnit } from './format';
+import { go, href, usePhone, useRoute } from './hooks';
 import { Icon } from './Icon';
-import { DayPick, relative } from './Review';
+import { Avatar, Head, Logo, Me } from './parts';
+import { type AccountProps, Settings } from './Settings';
 
 export interface Reviews { load: (id: string) => Review | null; store: (id: string, r: Review) => void }
-interface Props { clients: Client[]; today: Day; save: Save; remap: Remap; reviews: Reviews; add?: () => void }
+interface Props { clients: Client[]; today: Day; save: Save; remap: Remap; weeks: Weeks; reviews: Reviews; me: AccountProps; banner: ReactNode }
+export interface Item { c: Client; id: string; o: Overview; why: string[]; r: Review | null; due: Day | null }
 
 /** Why a client needs attention, most pressing first. */
 export function reasons(c: Client, o: Overview): string[] {
   if (!c.tracker.days.size) return ['Tabulku nejde přečíst'];
   return [
-    ...(o.missing >= 3 ? [`${days(o.missing)} ze 7 bez odpovědí`] : []),
-    ...(o.badSleep ? ['Třikrát za sebou krátký spánek'] : []),
-    ...(o.kcal !== null && Math.abs(o.kcal - 1) > 0.1 ? [`Kalorie na ${percent(o.kcal)} cíle`] : []),
+    ...(o.missing >= 3 ? [`${days(o.missing)} bez odpovědí`] : []),
+    ...(o.badSleep ? ['3× krátký spánek'] : []),
+    ...(o.kcal !== null && Math.abs(o.kcal - 1) > 0.1 ? [o.kcal < 1 ? 'Málo kalorií' : 'Moc kalorií'] : []),
   ];
 }
 
-interface Item { c: Client; o: Overview; why: string[]; r: Review | null }
-const PAGE = 'Bushido coaching';
-const people = (n: number) => (n === 1 ? 'jednoho klienta' : `${n} ${n < 5 ? 'klienty' : 'klientů'}`);
+export const relative = (day: Day, today: Day) =>
+  day < today ? `${days(today - day)} po termínu` : day === today ? 'Dnes' : day === today + 1 ? 'Zítra' : `${DOW[weekday(day)]} ${formatDay(day)}`;
+const PAGE = 'Bushido Coaching';
+const checks = (n: number) => `${n} ${n === 1 ? 'kontrola' : n < 5 ? 'kontroly' : 'kontrol'}`;
 
-export function CoachHome({ clients, today, save, remap, reviews, add }: Props) {
-  const [open, setOpen] = useState<string | null>(null);
+export function CoachHome({ clients, today, save, remap, weeks, reviews, me, banner }: Props) {
+  const [page = '', id, tab] = useRoute();
+  const phone = usePhone();
   const [plan, setPlan] = useState<Record<string, Review>>({});
-  const set = (id: string, r: Review) => { reviews.store(id, r); setPlan((p) => ({ ...p, [id]: r })); };
-  const show = (id: string | null) => { setOpen(id); scrollTo(0, 0); };
+  const set = (key: string, r: Review) => { reviews.store(key, r); setPlan((p) => ({ ...p, [key]: r })); };
 
-  const all: Item[] = clients.map((c) => { const o = overview(c.tracker, today); return { c, o, why: reasons(c, o), r: plan[c.source.id] ?? reviews.load(c.source.id) }; })
+  const facts = useMemo(() => clients.map((c) => { const o = overview(c.tracker, today); return { c, id: c.source.id, o, why: reasons(c, o) }; }), [clients, today]);
+  const all: Item[] = facts.map((f) => { const r = plan[f.id] ?? reviews.load(f.id); return { ...f, r, due: r && dueOf(r) }; })
     .sort((a, b) => byTurn(a.r, b.r) || b.why.length - a.why.length || a.c.name.localeCompare(b.c.name, 'cs'));
-  const now = all.filter((x) => x.r && dueOf(x.r) <= today), later = all.filter((x) => x.r && dueOf(x.r) > today), unset = all.filter((x) => !x.r);
-  const n = now.length;
+  const now = all.filter((x) => x.due !== null && x.due <= today), n = now.length;
 
   // The tab reminds even while the coach is elsewhere in the browser.
   useEffect(() => { document.title = n ? `(${n}) ${PAGE}` : PAGE; return () => { document.title = PAGE; }; }, [n]);
 
-  const current = all.find((x) => x.c.source.id === open);
-  if (current) {
-    const next = now.find((x) => x !== current);
-    return <ClientDetail key={open} client={current.c} today={today} save={save} remap={remap} close={() => show(null)}
-      review={current.r} setReview={(r) => set(open!, r)} next={next ? { name: next.c.name, go: () => show(next.c.source.id) } : null} />;
-  }
-
+  const current = page === 'klient' ? all.find((x) => x.id === id) : undefined;
+  const first = now[0] ?? all[0];
+  const side = (
+    <aside className="side"><a className="brand" href={href()}><Logo size={40} /><span>Bushido<small>Coaching</small></span></a>
+      <nav aria-label="Hlavní">
+        <a href={href()} aria-current={page === '' ? 'page' : undefined}><Icon name="people" />Klienti</a>
+        {first && <a href={href('klient', first.id)} aria-current={current ? 'page' : undefined}><Icon name="done" />Kontroly{n > 0 && <em>{n}</em>}</a>}
+      </nav>
+      {me.demo && <span className="tag">Ukázka</span>}
+      <a className="end" href={href('nastaveni')} aria-current={page === 'nastaveni' ? 'page' : undefined}><Avatar name={me.name} size={28} />Nastavení</a></aside>
+  );
+  const body = page === 'nastaveni' ? <Settings {...me} />
+    : current ? <ClientPage key={current.id} item={current} tab={tab ?? 'kontrola'} today={today} phone={phone} save={save} remap={remap} weeks={weeks}
+      set={(r) => set(current.id, r)} next={now.find((x) => x !== current) ?? null} />
+      : <List all={all} now={now} today={today} phone={phone} me={me} />;
   return (
-    <main className="page">
-      <div className="pagehead"><div><h1>{!clients.length ? 'Zatím žádní klienti' : n ? `Na řadě máš ${people(n)}` : 'Dnes nemáš žádnou kontrolu'}</h1>
-        <p className="muted rv-date">{weekdayName(today)} {formatDay(today)}</p></div>
-        {add && <button className="outline gold" onClick={add}><Icon name="plus" size={20} weight={2.6} />Přidat klienta</button>}</div>
-      {clients.length > 0 && <Plan all={all} today={today} show={show} />}
-      {n > 0 && <section className="attention" aria-label="Na řadě">
-        {now.map(({ c, o, why, r }) => (
-          <article className="paper-card" key={c.source.id}>
-            <span className={`rv-tag${dueOf(r!) < today ? ' rv-late' : ''}`}>{relative(dueOf(r!), today)}</span>
-            <h2>{c.name}</h2>{why.length ? <strong>{why[0]}</strong> : <strong className="rv-calm">Nic nevybočuje</strong>}
-            <p>{[...why.slice(1), ...(o.missing && o.lastFilled ? [`Poslední odpovědi ${formatDay(o.lastFilled)}`] : []), ...(o.weightChange !== null ? [`Váha za týden ${signed(o.weightChange)}`] : [])].join(' · ')}</p>
-            <div className="row"><div className="inset"><Strip client={c} today={today} /></div>
-              <div className="rv-act"><button className="outline" aria-label={`${c.name}: zkontrolováno`} onClick={() => set(c.source.id, checked(r!, today))}>Hotovo</button>
-                <button className="primary" aria-label={`Otevřít ${c.name}`} onClick={() => show(c.source.id)}>Otevřít<Icon name="right" size={18} weight={3} /></button></div></div>
-          </article>
-        ))}
-      </section>}
-      {later.length > 0 && <section>
-        <h2 className="between">Další v pořadí</h2>
-        <ul className="fine">{later.map((x) => <li key={x.c.source.id}><Row x={x} today={today} show={show} /></li>)}</ul>
-      </section>}
-      {unset.length > 0 && <section>
-        <h2 className="between">Bez dne kontroly</h2>
-        <ul className="fine">{unset.map((x) => <li key={x.c.source.id}><Row x={x} today={today} show={show} />
-          <div className="rv-pick"><span>Kdy kontrolovat?</span><DayPick name={x.c.name} value={null} pick={(d) => set(x.c.source.id, planReview(null, d, today))} /></div></li>)}</ul>
-      </section>}
-    </main>
+    <div className={`coach${current && !phone && (tab ?? 'kontrola') === 'kontrola' ? ' checking' : ''}`}>
+      {!phone && (current && (tab ?? 'kontrola') === 'kontrola' ? <Queue all={all} now={now} current={current} today={today} /> : side)}
+      <main>{banner}{body}</main>
+    </div>
   );
 }
+
+function Queue({ all, now, current, today }: { all: Item[]; now: Item[]; current: Item; today: Day }) {
+  const row = (x: Item) => <a key={x.id} href={href('klient', x.id)} aria-current={x === current ? 'page' : undefined}><Avatar name={x.c.name} size={34} /><span><b>{x.c.name}</b>
+    <small className={x.due !== null && x.due < today ? 'warn' : x.due === today ? 'red' : x.r?.at === today ? 'ok' : ''}>{x.r?.at === today ? 'zkontrolováno' : x.due === null ? 'bez dne kontroly' : relative(x.due, today).toLowerCase()}</small></span></a>;
+  const done = all.filter((x) => x.r?.at === today && !now.includes(x)), rest = all.filter((x) => !now.includes(x) && !done.includes(x));
+  return <aside className="side queue"><a className="back" href={href()}><Logo size={34} /><Icon name="left" size={18} />Klienti</a>
+    {now.length + done.length > 0 && <><h2>Na řadě</h2>{now.map(row)}{done.map(row)}</>}
+    {rest.length > 0 && <><h2>Potom</h2>{rest.map(row)}</>}</aside>;
+}
+
+type Filter = 'all' | 'now' | 'odd' | 'none';
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function List({ all, now, today, phone, me }: { all: Item[]; now: Item[]; today: Day; phone: boolean; me: AccountProps }) {
+  const [filter, setFilter] = useState<Filter>('all');
+  const [q, setQ] = useState('');
+  const n = now.length, title = !all.length ? 'Zatím žádní klienti' : phone ? (n ? `Dnes ${checks(n)}` : 'Klienti') : n ? `Dnes máš ${n === 1 ? '1 kontrolu' : checks(n)}` : 'Dnes nemáš žádnou kontrolu';
+  const add = !me.demo && (phone ? <button className="square" aria-label="Přidat klienta" onClick={me.change}><Icon name="plus" /></button> : <button className="btn red" onClick={me.change}><Icon name="plus" size={18} weight={2.4} />Přidat klienta</button>);
+  const head = phone ? <Head title={title} sub={fullDay(today)}>{add}<Me name={me.name} /></Head>
+    : <div className="pagehead"><div><h1>{title}</h1><p className="muted">{fullDay(today)}</p></div>{add}</div>;
+  if (!all.length) return <>{head}<div className="column"><p className="muted">Přidej tabulku prvního klienta. Musí ji mít s tebou nasdílenou s právem úprav.</p></div></>;
+
+  const is: Record<Filter, (x: Item) => boolean> = { all: () => true, now: (x) => now.includes(x), odd: (x) => x.why.length > 0, none: (x) => !x.r };
+  const rows = all.filter((x) => is[filter](x) && plain(x.c.name).includes(plain(q)));
+  if (phone) {
+    const rest = all.filter((x) => !now.includes(x));
+    return <>{head}<Plan all={all} today={today} phone />
+      <div className="column">
+        {now.map((x) => <article className="card turn" key={x.id}><div><Avatar name={x.c.name} size={42} /><div><h2>{x.c.name}</h2><small className={x.why.length ? 'warn' : ''}>{x.why[0] ?? 'V pořádku'}</small></div><Turn x={x} today={today} /></div>
+          <a className="btn red" href={href('klient', x.id)}>Zkontrolovat</a></article>)}
+        {rest.length > 0 && <section className="card list"><h2>{n ? 'Další v pořadí' : 'V pořadí'}</h2>{rest.map((x) => <a key={x.id} href={href('klient', x.id)}><Avatar name={x.c.name} size={36} />
+          <span><b>{x.c.name}</b><small className={x.why.length ? 'warn' : ''}>{x.why[0] ?? 'V pořádku'}</small></span><small>{x.due === null ? 'Bez dne' : relative(x.due, today)}</small></a>)}</section>}
+      </div></>;
+  }
+  return <>
+    {head}<Plan all={all} today={today} />
+    <div className="tools"><div role="group" aria-label="Filtr klientů">{([['all', 'Všichni'], ['now', 'Na řadě'], ['odd', 'Vybočují'], ['none', 'Bez dne']] as [Filter, string][]).map(([k, label]) => (
+      <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} <span>{all.filter(is[k]).length}</span></button>))}</div>
+      <label><Icon name="search" size={18} /><input aria-label="Hledat klienta" placeholder="Hledat klienta" value={q} onChange={(e) => setQ(e.target.value)} /></label></div>
+    <div className="table people"><table><thead><tr><th scope="col">Klient</th><th scope="col">Kontrola</th><th scope="col">Posledních 7 dní</th><th scope="col">Ø váha a změna</th><th scope="col">Ø kalorie proti cíli</th><th scope="col">Čeho si všimnout</th><th scope="col"><span className="sr">Akce</span></th></tr></thead>
+      <tbody>{rows.map((x) => { const { o } = x, off = o.kcal !== null && Math.abs(o.kcal - 1) > 0.1; return <tr key={x.id} onClick={() => go('klient', x.id)}>
+        <th scope="row"><Avatar name={x.c.name} size={34} />{x.c.name}</th>
+        <td><Turn x={x} today={today} /></td>
+        <td><Strip c={x.c} today={today} /></td>
+        <td><b>{o.weight === null ? '–' : withUnit('weight', o.weight)}</b><small>{o.weightChange === null ? '' : signed(o.weightChange)}</small></td>
+        <td>{o.eaten === null ? '–' : <><b>{num('kcal', o.eaten)}</b>{o.kcal !== null && <><b className={off ? 'warn' : ''}>{percent(o.kcal)}</b><span className="gauge" aria-hidden="true"><i /><s className={off ? 'off' : ''} style={{ left: `${Math.max(0, Math.min(100, (o.kcal - 0.7) / 0.006))}%` }} /></span></>}</>}</td>
+        <td className={x.why.length ? 'warn' : 'muted'}>{x.why.join(', ') || 'V pořádku'}</td>
+        <td><a className={`btn small${now.includes(x) ? ' red' : ''}`} aria-label={`${now.includes(x) ? 'Zkontrolovat' : 'Otevřít'} ${x.c.name}`} href={href('klient', x.id)} onClick={(e) => e.stopPropagation()}>{now.includes(x) ? 'Zkontrolovat' : x.r ? 'Otevřít' : 'Nastavit den'}</a></td></tr>; })}</tbody></table>
+      {!rows.length && <p className="muted nobody">Nikdo takový tu není. Zkus jiný filtr nebo jméno.</p>}</div>
+  </>;
+}
+
+const Turn = ({ x, today }: { x: Item; today: Day }) => <span className={`chip ${x.due === null ? 'none' : x.due < today ? 'late' : x.due === today ? 'now' : ''}`}>{x.due === null ? 'Bez dne' : relative(x.due, today)}</span>;
 
 /** The coach's week: who is checked on which day. */
-function Plan({ all, today, show }: { all: Item[]; today: Day; show: (id: string) => void }) {
+function Plan({ all, today, phone = false }: { all: Item[]; today: Day; phone?: boolean }) {
   const monday = mondayOf(today);
-  return (
-    <section className="rv-week" aria-label="Kontroly v týdnu">{DOW.map((d, i) => {
-      const mine = all.filter((x) => x.r?.weekday === i), left = mine.filter((x) => dueOf(x.r!) <= monday + i);
-      return <div key={d} className={i === weekday(today) ? 'rv-today' : ''}><h2>{d}<small>{formatDay(monday + i)}</small></h2>
-        <em className={!mine.length ? 'rv-none' : left.some((x) => dueOf(x.r!) <= today) ? 'rv-left' : left.length ? '' : 'rv-ok'} aria-label={`${mine.length} kontrol`}>{mine.length && !left.length ? <Icon name="check" size={18} weight={3.6} /> : mine.length || '–'}</em>
-        {mine.map((x) => <button key={x.c.source.id} className={dueOf(x.r!) < today ? 'rv-late' : ''} onClick={() => show(x.c.source.id)}>
-          {!left.includes(x) && <Icon name="check" size={15} weight={4} />}{x.c.name}</button>)}</div>;
-    })}</section>
-  );
+  return <section className={phone ? 'plan small' : 'card plan'} aria-label="Kontroly v týdnu">{DOW.map((d, i) => {
+    const mine = all.filter((x) => x.r?.weekday === i), left = mine.filter((x) => x.due! <= monday + i), late = left.some((x) => x.due! < today);
+    return <div key={d} className={i === weekday(today) ? 'now' : ''}><h2>{d} <small>{formatDay(monday + i)}</small></h2>
+      {phone ? <em className={!mine.length ? 'none' : late ? 'late' : left.length && i === weekday(today) ? 'now' : ''} aria-label={`${weekdayName(monday + i)}: ${checks(mine.length)}`}>{!mine.length ? '–' : left.length ? left.length : <Icon name="check" size={17} weight={3.4} />}</em>
+        : mine.map((x) => <a key={x.id} href={href('klient', x.id)} className={x.due! < today ? 'warn' : left.includes(x) ? '' : 'muted'}>{!left.includes(x) && <Icon name="check" size={14} weight={3.4} />}{x.c.name}</a>)}</div>;
+  })}</section>;
 }
 
-function Row({ x: { c, o, why, r }, today, show }: { x: Item; today: Day; show: (id: string) => void }) {
-  return <button onClick={() => show(c.source.id)}>
-    <b>{c.name}{r && <small className="rv-when">{relative(dueOf(r), today)}{r.at === today && <> · dnes hotovo</>}</small>}{why.map((w) => <small className="rv-warn" key={w}>{w}</small>)}</b><Strip client={c} today={today} />
-    <span><i>Ø váha</i>{o.weight === null ? '–' : withUnit('weight', o.weight)}</span>
-    <span><i>Za týden</i>{o.weightChange === null ? '–' : signed(o.weightChange)}</span>
-    <span><i>Kalorie</i>{o.kcal === null ? '–' : percent(o.kcal)}</span></button>;
-}
-
-const NAMES: Record<DayStatus, string> = { full: 'vyplněno', partial: 'něco chybí', few: 'většina chybí', empty: 'prázdné', none: 'není v tabulce' };
-function Strip({ client, today }: { client: Client; today: Day }) {
-  const list = Array.from({ length: 7 }, (_, i) => dayStatus(client.tracker, today - 7 + i));
-  return <span className="plates" role="img" aria-label={`Posledních 7 dní: ${list.map((s) => NAMES[s]).join(', ')}`}>{list.map((s, i) => <i key={i} className={s} />)}</span>;
+function Strip({ c, today }: { c: Client; today: Day }) {
+  const seven = Array.from({ length: 7 }, (_, i) => dayStatus(c.tracker, today - 7 + i));
+  return <span className="days7" role="img" aria-label={`Posledních 7 dní: ${seven.map((s) => STATUS[s]).join(', ')}`}>{seven.map((s, i) => <i key={i} className={s} title={`${upper(weekdayName(today - 7 + i))}: ${STATUS[s]}`} />)}</span>;
 }

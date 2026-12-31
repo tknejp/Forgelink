@@ -18,6 +18,12 @@ export function dayStatus(t: Tracker, day: Day): DayStatus {
   return filled === 0 ? 'empty' : filled === wanted.length ? 'full' : filled * 2 < wanted.length ? 'few' : 'partial';
 }
 
+/** How much of the day is filled in, 0 to 1. */
+export function dayShare(t: Tracker, day: Day): number {
+  const row = t.days.get(day), wanted = EXPECTED.filter((id) => row?.cells[id]);
+  return wanted.length ? wanted.filter((id) => hasValue(row, id)).length / wanted.length : 0;
+}
+
 export interface Week {
   monday: Day;
   goals: Goals;
@@ -83,7 +89,9 @@ export interface Overview {
   asked: number;
   weight: number | null;
   weightChange: number | null;
+  /** Share of the goal, and the plain average. */
   kcal: number | null;
+  eaten: number | null;
   /** Last day with a hand-filled field. */
   lastFilled: Day | null;
 }
@@ -92,6 +100,7 @@ export interface Overview {
 function sevenDays(t: Tracker, first: Day) {
   const rows = Array.from({ length: 7 }, (_, i) => t.days.get(first + i)).filter((r) => r !== undefined && !t.duplicates.has(r.day)).map((r) => r!);
   const weights = rows.map((r) => parseNumber(r.cells.weight?.value)).filter((n) => n !== null);
+  const all = rows.map((r) => (r.mislabeled ? null : parseNumber(r.cells.kcal?.value))).filter((n) => n !== null);
   let eaten = 0, min = 0, max = 0;
   for (const r of rows) {
     const v = parseNumber(r.cells.kcal?.value), g = r.goals.kcal;
@@ -100,6 +109,7 @@ function sevenDays(t: Tracker, first: Day) {
   }
   return {
     weight: weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : null,
+    eaten: all.length ? all.reduce((a, b) => a + b, 0) / all.length : null,
     kcal: min ? (eaten < min ? eaten / min : eaten > max ? eaten / max : 1) : null,
   };
 }
@@ -125,6 +135,7 @@ export function overview(t: Tracker, today: Day): Overview {
     weight: now.weight,
     weightChange: now.weight !== null && prev.weight !== null ? now.weight - prev.weight : null,
     kcal: now.kcal,
+    eaten: now.eaten,
     lastFilled: filled.length ? Math.max(...filled) : null,
   };
 }
@@ -155,6 +166,6 @@ export function missingOf(t: Tracker, day: Day): FieldId[] {
   return EXPECTED.filter((id) => row.cells[id] && !row.cells[id]!.formula && !hasValue(row, id) && !(row.mislabeled && NUTRITION.includes(id)));
 }
 
-/** Finished days of the last week with something missing, newest first. */
-export const toFill = (t: Tracker, today: Day): { day: Day; missing: FieldId[] }[] =>
-  Array.from({ length: 7 }, (_, i) => today - 1 - i).map((day) => ({ day, missing: missingOf(t, day) })).filter((d) => d.missing.length);
+/** Finished days of the last week (or longer) with something missing, newest first. */
+export const toFill = (t: Tracker, today: Day, span = 7): { day: Day; missing: FieldId[] }[] =>
+  Array.from({ length: span }, (_, i) => today - 1 - i).map((day) => ({ day, missing: missingOf(t, day) })).filter((d) => d.missing.length);

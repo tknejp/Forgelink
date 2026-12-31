@@ -1,0 +1,12 @@
+{
+  "name": "bushido",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // `wrangler deploy` alone builds the app too, so Cloudflare needs no build command.
+  "build": { "command": "npm run build" },
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  // The three Google values are set in the dashboard; a deploy must not remove them.
+  "keep_vars": true,
+  // Request logs stay off: nothing about a person is recorded.
+  "observability": { "enabled": false }
+}

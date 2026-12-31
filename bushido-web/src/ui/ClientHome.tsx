@@ -1,51 +1,53 @@
-import { useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Day } from '../core/dates';
 import type { Client } from '../core/source';
-import { questionsOf, toFill } from '../core/stats';
-import { hasValue } from '../core/tracker';
 import type { Remap, Save } from './App';
 import { Calendar } from './Calendar';
 import { Columns, needsAttention } from './Columns';
 import { DayTab } from './DayTab';
-import { Icon } from './Icon';
+import { go, href, usePhone, useRoute } from './hooks';
+import { Icon, type IconName } from './Icon';
+import { Head, Logo, Me } from './parts';
+import { type AccountProps, Settings } from './Settings';
 import { useAutosave } from './useAutosave';
 import { WeekTab } from './WeekTab';
 
-interface Props { client: Client; today: Day; save: Save; remap: Remap }
-type Tab = 'day' | 'calendar' | 'week';
-const TABS: [Tab, string][] = [['day', 'Den'], ['calendar', 'Kalendář'], ['week', 'Týden']];
+interface Props { client: Client | null; today: Day; save: Save; remap: Remap; me: AccountProps; banner: ReactNode }
+const TABS: [string, IconName, string][] = [['', 'day', 'Den'], ['kalendar', 'calendar', 'Kalendář'], ['tyden', 'week', 'Týden']];
 
-export function ClientHome({ client, today, save, remap }: Props) {
-  const [tab, setTab] = useState<Tab>('day');
-  const [picked, setPicked] = useState(today);
-  const [columns, setColumns] = useState(false);
-  const auto = useAutosave(client, save);
-  const { tracker } = client;
-
-  if (!tracker.days.size) {
-    return <main className="phone"><p className="notice bad">V tabulce „{client.name}“ jsem nenašel žádnou část s datem a denními hodnotami. Zkontroluj, že je to správný soubor.</p></main>;
+export function ClientHome({ client, me, banner, ...rest }: Props) {
+  const page = useRoute()[0] ?? '';
+  if (page === 'nastaveni') return <main className="client">{banner}<Settings {...me} /></main>;
+  if (!client || !client.tracker.days.size) {
+    return <main className="client"><Head title="Tabulka"><Me name={me.name} /></Head>{banner}
+      {client && <p className="notice bad">V tabulce „{client.name}“ jsem nenašel žádnou část s datem a denními hodnotami. Zkontroluj, že je to správný soubor.</p>}
+      <div className="column"><button className="btn red" onClick={me.change}>Vybrat jinou tabulku</button></div></main>;
   }
-  const showColumns = (on: boolean) => { setColumns(on); scrollTo(0, 0); };
-  if (columns) return <Columns client={client} remap={remap} close={() => showColumns(false)} />;
+  return <Home client={client} me={me} banner={banner} page={page} {...rest} />;
+}
 
-  const waiting = toFill(tracker, today).length + (questionsOf(tracker, today).some((id) => !hasValue(tracker.days.get(today), id)) ? 1 : 0);
+function Home({ client, today, save, remap, me, banner, page }: Props & { client: Client; page: string }) {
+  const [picked, setPicked] = useState(today);
+  useEffect(() => setPicked(today), [today]);
+  const auto = useAutosave(client, save);
+  const phone = usePhone();
+  const { tracker } = client;
+  if (page === 'sloupce') return <main className="client"><Columns client={client} remap={remap} back={href('nastaveni')} /></main>;
+
   const pending = needsAttention(tracker.columns);
+  const at = page === 'otazky' ? '' : page;
+  const nav = <nav className="tabs" aria-label="Hlavní">{TABS.map(([to, icon, label]) => (
+    <a key={to} href={href(to)} aria-current={at === to ? 'page' : undefined} onClick={() => { if (!to) setPicked(today); scrollTo(0, 0); }}><Icon name={icon} />{label}</a>))}</nav>;
+  const avatar = <Me name={me.name} />;
   return (
-    <main className="phone tabbed">
-      {pending > 0 && (
-        <button className="notice ask" onClick={() => showColumns(true)}>
-          <b>{pending === 1 ? 'Jeden sloupec tabulky potřebuje potvrdit' : `Sloupce tabulky k potvrzení: ${pending}`}</b><Icon name="right" size={18} weight={3} />
-        </button>
-      )}
-      {tab === 'day' && <DayTab client={client} day={picked} today={today} pick={setPicked} auto={auto} columns={() => showColumns(true)} />}
-      {tab === 'calendar' && <Calendar tracker={tracker} today={today} selected={picked} onSelect={(d) => { setPicked(d); setTab('day'); scrollTo(0, 0); }} />}
-      {tab === 'week' && <WeekTab tracker={tracker} today={today} />}
-      <nav className="tabs" aria-label="Hlavní">
-        {TABS.map(([id, label]) => (
-          <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => { if (id === 'day') setPicked(today); setTab(id); scrollTo(0, 0); }}>
-            <span><Icon name={id} />{id === 'day' && waiting > 0 && <em aria-label={`Dnů k doplnění: ${waiting}`}>{waiting}</em>}</span>{label}</button>
-        ))}
-      </nav>
+    <main className="client tabbed">
+      {!phone && <header className="topnav"><Logo /><b>Bushido Coaching</b>{nav}{me.demo && <span className="tag">Ukázka</span>}{avatar}</header>}
+      {banner}
+      {pending > 0 && <a className="notice ask" href={href('sloupce')}><span>{pending === 1 ? 'Jeden sloupec tabulky potřebuje potvrdit' : `Sloupce tabulky k potvrzení: ${pending}`}</span><Icon name="right" size={18} /></a>}
+      {at === '' && <DayTab tracker={tracker} day={picked} today={today} pick={setPicked} auto={auto} phone={phone} asking={page === 'otazky'} avatar={phone ? avatar : null} />}
+      {at === 'kalendar' && <Calendar tracker={tracker} today={today} selected={picked} onSelect={(d) => { setPicked(d); go(); }} />}
+      {at === 'tyden' && <WeekTab tracker={tracker} today={today} />}
+      {phone && nav}
     </main>
   );
 }

@@ -1,29 +1,22 @@
-export type Theme = 'dark' | 'light';
+export type Look = 'dark' | 'light' | 'auto';
 const KEY = 'bushido.theme';
 const system = matchMedia('(prefers-color-scheme: light)');
 
-function chosen(): Theme | null {
+export function currentLook(): Look {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'dark' || v === 'light' ? v : null;
-  } catch { return null; } // storage blocked: follow the system
+    return v === 'dark' || v === 'light' ? v : 'auto';
+  } catch { return 'auto'; } // storage blocked: follow the system
 }
 
-export const currentTheme = (): Theme => chosen() ?? (system.matches ? 'light' : 'dark');
-
-export function applyTheme(t = currentTheme()) {
+export function applyLook(look = currentLook()) {
+  const t = look === 'auto' ? (system.matches ? 'light' : 'dark') : look;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f3eded' : '#0a090a');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f3f2f4' : '#0e0e10');
 }
 
-/** Until the person picks one, the look follows the device. */
-export function setTheme(t: Theme) {
-  try { localStorage.setItem(KEY, t); } catch { /* lasts for this visit only */ }
-  applyTheme(t);
+export function setLook(look: Look) {
+  try { localStorage.setItem(KEY, look); } catch { /* lasts for this visit only */ }
+  applyLook(look);
 }
-
-export function onSystemTheme(f: () => void) {
-  const g = () => { if (!chosen()) { applyTheme(); f(); } };
-  system.addEventListener('change', g);
-  return () => system.removeEventListener('change', g);
-}
+system.addEventListener('change', () => applyLook());

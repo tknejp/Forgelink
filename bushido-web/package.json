@@ -11,8 +11,7 @@
     "build:demo": "vite build --mode demo"
   },
   "dependencies": {
-    "@fontsource/inter": "^6.0.1",
-    "@fontsource/jost": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,6 +22,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

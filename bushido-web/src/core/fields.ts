@@ -95,7 +95,7 @@ export const QUESTIONS: Partial<Record<FieldId, string>> = {
   training: 'Jaký byl trénink?',
 };
 
-const SCALE = ['#3da873', '#9cc454', '#ebc64c', '#e88d3f', '#c22f52'];
+const SCALE = ['#3da873', '#9cc454', '#ebc64c', '#e88d3f', '#e5484d'];
 /** The same shades the coach's sheet gives the hydration options. */
 const HYDRATION = ['#fcffbf', '#f8e585', '#f3d749', '#e2a742', '#d0783b'];
 
@@ -112,6 +112,6 @@ export function rank(options: string[], value: unknown): number | null {
 }
 
 export const rankColor = (id: FieldId, r: number | null) =>
-  r === null ? '#a79c9e' : (id === 'hydration' ? HYDRATION : SCALE)[r];
+  r === null ? '#8a8a93' : (id === 'hydration' ? HYDRATION : SCALE)[r];
 /** Readable ink on rankColor. */
-export const rankInk = (id: FieldId, r: number | null) => (r === 4 && id !== 'hydration' ? '#fff' : '#1b1617');
+export const rankInk = (id: FieldId, r: number | null) => (r === 4 && id !== 'hydration' ? '#fff' : '#18181b');
