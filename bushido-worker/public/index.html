@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bushido: zkouška načítání z KT</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin-bottom: 1rem; }
+  input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: .6rem; margin-top: .25rem; }
+  button { font: inherit; padding: .6rem 1rem; min-height: 44px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-variant-numeric: tabular-nums; }
+  th, td { padding: .5rem .35rem; text-align: right; border-bottom: 1px solid #8886; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<h1>Zkouška načítání z Kalorických tabulek</h1>
+<p id="status" role="status">Načítám…</p>
+<form id="login" hidden>
+  <p>Přihlášení se uloží zašifrovaně jen v tomto prohlížeči. Server si ho nenechává.</p>
+  <label>E-mail do KT <input name="email" type="email" autocomplete="username" required></label>
+  <label>Heslo do KT <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>Přihlásit</button>
+</form>
+<section id="result" hidden>
+  <p>Posledních 7 dní. Porovnej je s tím, co zapsal Forgelink do tabulky.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Den</th><th>kcal</th><th>Bílk.</th><th>Sach.</th><th>Tuky</th><th>Vlákn.</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <button id="reload" type="button">Načíst znovu</button>
+  <button id="logout" type="button">Odhlásit</button>
+</section>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const MESSAGES = {
+  signed_out: 'Přihlas se do KT.',
+  kt_rejected: 'KT přihlášení odmítly. Zkontroluj e-mail a heslo.',
+  kt_unavailable: 'KT neodpověděly tak, jak mají.',
+  not_in_pilot: 'Tento e-mail není v pilotu povolený.',
+};
+const say = (text) => { $('#status').textContent = text; };
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+async function call(path, options) {
+  try {
+    const response = await fetch(path, options);
+    const body = await response.json();
+    if (!response.ok) {
+      say([MESSAGES[body.error] ?? 'Něco se nepovedlo.', body.error === 'kt_unavailable' && body.detail].filter(Boolean).join(' '));
+      if (response.status === 401) show(false);
+      return null;
+    }
+    return body;
+  } catch {
+    say('Server neodpovídá. Zkontroluj připojení.');
+    return null;
+  }
+}
+function show(signedIn) {
+  $('#login').hidden = signedIn;
+  $('#result').hidden = !signedIn;
+}
+async function load() {
+  say('Načítám…');
+  const to = new Date();
+  const from = new Date(to);
+  from.setDate(from.getDate() - 6);
+  const started = performance.now();
+  const body = await call(`/api/kt/days?from=${iso(from)}&to=${iso(to)}`);
+  if (!body) return;
+  $('tbody').replaceChildren(...Object.entries(body.days).reverse().map(([date, day]) => {
+    const row = document.createElement('tr');
+    const cells = [new Date(`${date}T12:00`).toLocaleDateString('cs', { weekday: 'short', day: 'numeric', month: 'numeric' }),
+      ...['kcal', 'protein', 'carbs', 'fat', 'fiber'].map((k) => day?.[k] == null ? '–' : Math.round(day[k]).toLocaleString('cs'))];
+    row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+    return row;
+  }));
+  show(true);
+  say(`Načteno za ${((performance.now() - started) / 1000).toLocaleString('cs', { maximumFractionDigits: 1 })} s.`);
+}
+$('#login').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  say('Přihlašuji…');
+  const ok = await call('/api/kt/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.fromEntries(new FormData(form))),
+  });
+  button.disabled = false;
+  if (ok) { form.reset(); await load(); }
+});
+$('#reload').addEventListener('click', load);
+$('#logout').addEventListener('click', async () => {
+  if (await call('/api/kt/logout', { method: 'POST' })) { $('tbody').replaceChildren(); show(false); say('Odhlášeno.'); }
+});
+show(false);
+load();
+</script>
+</body>
+</html>
