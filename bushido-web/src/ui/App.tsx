@@ -138,11 +138,20 @@ export function App() {
     try {
       const ids = await pickSheets(role === 'coach');
       if (!ids.length) return;
-      const sheets = role === 'coach' ? [...new Set([...(settings.role === 'coach' ? settings.sheets : []), ...ids])] : ids.slice(0, 1);
+      // A client works with the first one; the rest stay for someone who is a coach too.
+      const sheets = [...new Set(role === 'coach' ? [...settings.sheets, ...ids] : [ids[0], ...settings.sheets])];
       remember((s) => ({ ...s, role, sheets }));
       setSession(google(role, sheets));
       go();
     } catch (e) { setProblem(problemOf(e)); }
+  };
+  /** The same person can be a coach and a client: same sheets, other view. */
+  const swap = () => {
+    const role: Role = session?.role === 'coach' ? 'client' : 'coach';
+    if (session?.demo) { demo(role); return; }
+    remember((s) => ({ ...s, role }));
+    setSession(google(role, role === 'client' ? settings.sheets.slice(0, 1) : settings.sheets));
+    go();
   };
   const remove = (id: string) => {
     const sheets = settings.sheets.filter((x) => x !== id);
@@ -171,7 +180,7 @@ export function App() {
   }
   const banner = problem && <Problem text={problem.message} signIn={problem instanceof SignedOut ? signIn : undefined} retry={() => setSession({ ...session })} />;
   const me = {
-    role: session.role, demo: session.demo, clients, lost, leave, change: () => connect(session.role), remove,
+    role: session.role, demo: session.demo, clients, lost, leave, change: () => connect(session.role), swap, remove,
     name: session.demo ? (session.role === 'coach' ? 'Ukázkový kouč' : clients[0]?.name ?? '') : account?.name ?? '',
     email: session.demo ? 'Vymyšlená data, nic se neukládá' : account?.email ?? '',
   };

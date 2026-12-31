@@ -9,11 +9,11 @@ export interface AccountProps {
   role: Role; demo: boolean; name: string; email: string; clients: Client[];
   /** Sheets that would not open. */
   lost: string[];
-  leave: () => void; change: () => void; remove: (id: string) => void;
+  leave: () => void; change: () => void; swap: () => void; remove: (id: string) => void;
 }
 const LOOKS: [Look, string][] = [['dark', 'Tmavý'], ['light', 'Světlý'], ['auto', 'Podle zařízení']];
 
-export function Settings({ role, demo, name, email, clients, lost, leave, change, remove }: AccountProps) {
+export function Settings({ role, demo, name, email, clients, lost, leave, change, swap, remove }: AccountProps) {
   const [look, set] = useState(currentLook);
   const [asked, ask] = useState<string | null>(null);
   const coach = role === 'coach';
@@ -31,6 +31,8 @@ export function Settings({ role, demo, name, email, clients, lost, leave, change
               : <button className="btn small" aria-label={`Odebrat ${c.name}`} onClick={() => ask(c.id)}>Odebrat</button>)}</div>))}
         {coach && !demo && <div><span><small>Odebráním zmizí klient jen z appky, jeho tabulka zůstane beze změny.</small></span><button className="btn small red" onClick={change}>Přidat klienta</button></div>}
       </section>
+      <section className="card list"><div><span><b>{coach ? 'Zobrazení pro kouče' : 'Zobrazení pro klienta'}</b><small>{coach ? 'Jako klient si vyplňuješ vlastní den' : 'Jako kouč vidíš přehled klientů a nastavuješ cíle'}</small></span>
+        <button className="btn small" onClick={swap}>{coach ? 'Přepnout na klienta' : 'Přepnout na kouče'}</button></div></section>
       <section className="card"><h2>Vzhled</h2><div className="switch" role="group" aria-label="Vzhled">{LOOKS.map(([id, label]) => (
         <button key={id} aria-pressed={look === id} onClick={() => { setLook(id); set(id); }}>{label}</button>))}</div></section>
     </div>
